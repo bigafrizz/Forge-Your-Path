@@ -1,0 +1,45 @@
+:root {
+  /* Core Forged Iron & Warm Soot Palette */
+  --bg-smithy: hsl(24, 10%, 9%);
+  --bg-bench: hsl(24, 9%, 13%);
+  --bg-panel: hsl(24, 8%, 16%);
+  --bg-panel-elevated: hsl(24, 8%, 20%);
+  --bg-inset: hsl(24, 12%, 7%);
+
+  /* Borders & Hairlines */
+  --border-iron: hsla(32, 14%, 72%, 0.12);
+  --border-iron-strong: hsla(32, 18%, 78%, 0.24);
+
+  /* Text Hierarchy */
+  --text-primary: hsl(36, 22%, 92%);
+  --text-secondary: hsl(32, 12%, 68%);
+  --text-muted: hsl(28, 8%, 48%);
+
+  /* Forged Accents (Ember, Brass, Steel, Quench Teal) */
+  --ember: hsl(22, 92%, 54%);
+  --ember-bright: hsl(36, 98%, 62%);
+  --ember-dim: hsla(22, 92%, 54%, 0.16);
+  --brass: hsl(38, 52%, 56%);
+  --brass-dim: hsla(38, 52%, 56%, 0.14);
+  --steel-cool: hsl(210, 14%, 58%);
+  --quench-teal: hsl(186, 52%, 44%);
+  --quench-dim: hsla(186, 52%, 44%, 0.16);
+  --good-green: hsl(146, 48%, 46%);
+  --good-dim: hsla(146, 48%, 46%, 0.14);
+  --warn-amber: hsl(38, 88%, 54%);
+  --warn-dim: hsla(38, 88%, 54%, 0.14);
+  --danger-red: hsl(6, 74%, 54%);
+  --danger-dim: hsla(6, 74%, 54%, 0.15);
+
+  /* Typography */
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-sans: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing & Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-bench: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 240, 220, 0.04);
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
