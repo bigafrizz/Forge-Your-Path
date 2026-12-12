@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
-import { ARCHETYPES } from './alloys';
+import { ARCHETYPES, isArrowArchetype } from './alloys';
 import { createInitialSegments, createInitialSpotWelds, SEGMENT_COUNT } from './forging';
-import { computeHandlePhysics } from './grading';
+import { computeArrowPhysics, computeHandlePhysics } from './grading';
 import { smithyAudio } from './sound';
 import type {
   ArmoryEntry,
+  ArrowAssemblyState,
   CraftState,
   FailureEvent,
   HandleState,
@@ -19,6 +20,24 @@ import type {
 } from './types';
 
 const ARMORY_STORAGE_KEY = 'forge_your_path_armory_v1';
+
+function buildInitialArrowState(): ArrowAssemblyState {
+  return {
+    mountType: 'socket',
+    shaftMaterial: 'cedar',
+    shaftLengthMm: 760,
+    fletchingMaterial: 'turkey',
+    fletchingStyle: 'helical',
+    fletchingCount: 3,
+    headMounted: false,
+    fletchingSeating: [0, 0, 0],
+    fitQuality: 0,
+    headMassGrams: 16,
+    totalWeightGrams: 40,
+    focPercent: 12.5,
+    flightStability: 80,
+  };
+}
 
 export function createInitialCraftState(): CraftState {
   const metallurgy: MetallurgyConfig = {
@@ -38,6 +57,7 @@ export function createInitialCraftState(): CraftState {
     weaponName: 'Untitled Blade',
     stage: 1,
     highestStageReached: 1,
+    isPaused: false,
     showPyrometer: true,
     soundEnabled: true,
     metallurgy,
@@ -102,6 +122,7 @@ export function createInitialCraftState(): CraftState {
       totalWeightGrams: 750,
       balancePointMm: 80,
     },
+    arrow: buildInitialArrowState(),
     polish: {
       buffProgress: 0,
       finishLevel: 'raw',
@@ -134,6 +155,9 @@ export function createInitialCraftState(): CraftState {
   base.handle.totalWeightGrams = handlePhys.totalWeightGrams;
   base.handle.balancePointMm = handlePhys.balancePointMm;
 
+  const arrowPhys = computeArrowPhysics(base, base.arrow);
+  base.arrow = { ...base.arrow, ...arrowPhys };
+
   return base;
 }
 
@@ -145,6 +169,8 @@ function serializeForCheckpoint(state: CraftState): string {
 export type CraftAction =
   | { type: 'RESET_ALL' }
   | { type: 'SET_WEAPON_NAME'; name: string }
+  | { type: 'TOGGLE_PAUSE' }
+  | { type: 'SET_PAUSED'; paused: boolean }
   | { type: 'TOGGLE_PYROMETER' }
   | { type: 'TOGGLE_SOUND' }
   | { type: 'UPDATE_METALLURGY'; patch: Partial<MetallurgyConfig> }
@@ -156,6 +182,7 @@ export type CraftAction =
   | { type: 'UPDATE_HEAT_TREAT'; patch: Partial<HeatTreatState> }
   | { type: 'UPDATE_SHARPENING'; patch: Partial<SharpeningState> }
   | { type: 'UPDATE_HANDLE'; patch: Partial<HandleState> }
+  | { type: 'UPDATE_ARROW'; patch: Partial<ArrowAssemblyState> }
   | { type: 'UPDATE_POLISH'; patch: Partial<PolishState> }
   | { type: 'UPDATE_PROOF_TESTS'; patch: Partial<ProofTestResults> }
   | { type: 'RECORD_FAILURE'; failure: Omit<FailureEvent, 'id'> };
@@ -167,6 +194,12 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
 
     case 'SET_WEAPON_NAME':
       return { ...state, weaponName: action.name };
+
+    case 'TOGGLE_PAUSE':
+      return { ...state, isPaused: !state.isPaused };
+
+    case 'SET_PAUSED':
+      return { ...state, isPaused: action.paused };
 
     case 'TOGGLE_PYROMETER':
       return { ...state, showPyrometer: !state.showPyrometer };
@@ -188,8 +221,30 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       }
       const nextSegments = createInitialSegments(nextMet);
       const arch = ARCHETYPES[nextMet.archetypeId];
-      return {
+      const nextIsArrow = isArrowArchetype(nextMet.archetypeId);
+
+      let nextWeaponName = state.weaponName;
+      if (nextWeaponName === 'Untitled Blade' && nextIsArrow) {
+        nextWeaponName = 'Untitled Arrow';
+      } else if (nextWeaponName === 'Untitled Arrow' && !nextIsArrow) {
+        nextWeaponName = 'Untitled Blade';
+      }
+
+      const nextArrowBase: ArrowAssemblyState = nextIsArrow
+        ? {
+            ...state.arrow,
+            fletchingStyle:
+              nextMet.archetypeId === 'broadhead_arrow'
+                ? 'helical'
+                : nextMet.archetypeId === 'bodkin_arrow'
+                  ? 'offset'
+                  : state.arrow.fletchingStyle,
+          }
+        : state.arrow;
+
+      const draft: CraftState = {
         ...state,
+        weaponName: nextWeaponName,
         metallurgy: nextMet,
         segments: nextSegments,
         totalLayers: nextMet.initialLayers,
@@ -201,6 +256,13 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
           ...state.sharpening,
           targetAngleDeg: Math.round((arch.idealBevelAngleDeg.min + arch.idealBevelAngleDeg.max) / 2),
         },
+        arrow: nextArrowBase,
+      };
+
+      const arrowPhys = computeArrowPhysics(draft, draft.arrow);
+      return {
+        ...draft,
+        arrow: { ...draft.arrow, ...arrowPhys },
       };
     }
 
@@ -208,23 +270,30 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       const nextHighest = Math.max(state.highestStageReached, action.stage) as StageId;
       const nextCheckpoints = { ...state.checkpoints };
 
-      // Recompute handle physics when entering stage 8
       let nextHandle = state.handle;
+      let nextArrow = state.arrow;
       if (action.stage === 8) {
-        const phys = computeHandlePhysics(
-          state,
-          state.handle.tangType,
-          state.handle.guardMaterial,
-          state.handle.handleMaterial
-        );
-        nextHandle = { ...state.handle, ...phys };
+        if (isArrowArchetype(state.metallurgy.archetypeId)) {
+          const arrowPhys = computeArrowPhysics(state, state.arrow);
+          nextArrow = { ...state.arrow, ...arrowPhys };
+        } else {
+          const phys = computeHandlePhysics(
+            state,
+            state.handle.tangType,
+            state.handle.guardMaterial,
+            state.handle.handleMaterial
+          );
+          nextHandle = { ...state.handle, ...phys };
+        }
       }
 
       const nextState: CraftState = {
         ...state,
         stage: action.stage,
         highestStageReached: nextHighest,
+        isPaused: false,
         handle: nextHandle,
+        arrow: nextArrow,
         heatCycles:
           action.stage === 3 && state.stage === 4 ? state.heatCycles + 1 : state.heatCycles,
       };
@@ -242,6 +311,8 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       const restored = JSON.parse(snap) as Omit<CraftState, 'checkpoints'>;
       return {
         ...restored,
+        isPaused: false,
+        arrow: restored.arrow ?? buildInitialArrowState(),
         checkpoints: state.checkpoints,
       };
     }
@@ -275,6 +346,21 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
         merged.handleMaterial
       );
       return { ...state, handle: { ...merged, ...phys } };
+    }
+
+    case 'UPDATE_ARROW': {
+      const merged: ArrowAssemblyState = { ...state.arrow, ...action.patch };
+      if (action.patch.fletchingCount && !action.patch.fletchingSeating) {
+        const count = action.patch.fletchingCount;
+        merged.fletchingSeating = Array.from({ length: count }, (_, idx) =>
+          idx < state.arrow.fletchingSeating.length ? state.arrow.fletchingSeating[idx] : 0
+        );
+        const avgFletch =
+          merged.fletchingSeating.reduce((a, b) => a + b, 0) / Math.max(1, merged.fletchingSeating.length);
+        merged.fitQuality = Math.round(avgFletch * 0.8 + (merged.headMounted ? 20 : 0));
+      }
+      const arrowPhys = computeArrowPhysics(state, merged);
+      return { ...state, arrow: { ...merged, ...arrowPhys } };
     }
 
     case 'UPDATE_POLISH':

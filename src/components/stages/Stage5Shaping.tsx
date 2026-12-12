@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Droplets, Scissors, Sparkles } from 'lucide-react';
-import { ARCHETYPES } from '../../engine/alloys';
+import { ArrowRight, Droplets, Play, Scissors, Sparkles } from 'lucide-react';
+import { ARCHETYPES, isArrowArchetype } from '../../engine/alloys';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 import type { BevelGrind } from '../../engine/types';
@@ -26,11 +26,14 @@ export const Stage5Shaping: React.FC = () => {
   const sparksRef = useRef<Spark[]>([]);
 
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
+  const itemLabel = isArrow ? 'arrowhead' : 'blade';
   const sh = state.shaping;
 
-  // Cool grinding heat slightly over time
+  // Cool grinding heat slightly over time (paused when simulation paused)
   useEffect(() => {
     const t = window.setInterval(() => {
+      if (state.isPaused) return;
       if (state.shaping.grindHeatC > 26) {
         dispatch({
           type: 'UPDATE_SHAPING',
@@ -39,7 +42,7 @@ export const Stage5Shaping: React.FC = () => {
       }
     }, 350);
     return () => window.clearInterval(t);
-  }, [dispatch, state.shaping.grindHeatC]);
+  }, [dispatch, state.isPaused, state.shaping.grindHeatC]);
 
   // Draw blade silhouette & excess stock
   useEffect(() => {
@@ -149,10 +152,12 @@ export const Stage5Shaping: React.FC = () => {
       // Sparks
       sparksRef.current = sparksRef.current.filter((sp) => sp.life > 0);
       for (const sp of sparksRef.current) {
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vy += 0.14;
-        sp.life -= 0.05;
+        if (!state.isPaused) {
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.vy += 0.14;
+          sp.life -= 0.05;
+        }
         ctx.fillStyle = `rgba(255, 195, 75, ${sp.life})`;
         ctx.fillRect(sp.x, sp.y, 2, 2);
       }
@@ -162,9 +167,13 @@ export const Stage5Shaping: React.FC = () => {
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [arch, sh]);
+  }, [arch, sh, state.isPaused]);
 
   const applyShapingAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (state.isPaused) {
+      setFeedback('Simulation paused — resume to grind or cut.');
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -240,7 +249,7 @@ export const Stage5Shaping: React.FC = () => {
       });
 
       if (nextHeat > 235) {
-        setFeedback('HOT! Blue temper colors appearing — dip the blade in the water bucket!');
+        setFeedback(`HOT! Blue temper colors appearing — dip the ${itemLabel} in the water bucket!`);
       } else {
         setFeedback(`Belt/Disk sander establishing ${sh.bevelGrind} bevel (${nextBevel}%).`);
       }
@@ -274,7 +283,7 @@ export const Stage5Shaping: React.FC = () => {
         <div className="surface-panel">
           <div className="panel-section-title">
             <span>Stock Removal &amp; Bevel Grinding Table</span>
-            <span className="metric-mono">Click &amp; Drag Across Blade Edges</span>
+            <span className="metric-mono">Click &amp; Drag Across {isArrow ? 'Point' : 'Blade'} Edges</span>
           </div>
 
           <div className="stack-row" style={{ marginBottom: '0.75rem' }}>
@@ -297,7 +306,7 @@ export const Stage5Shaping: React.FC = () => {
               className="btn btn-sm btn-brass"
               onClick={() => {
                 dispatch({ type: 'UPDATE_SHAPING', patch: { grindHeatC: 24 } });
-                setFeedback('Dipped blade in water tank — cooled back to 24°C.');
+                setFeedback(`Dipped ${itemLabel} in water tank — cooled back to 24°C.`);
                 smithyAudio.playQuenchHiss();
               }}
             >
@@ -311,7 +320,7 @@ export const Stage5Shaping: React.FC = () => {
               id="canvas-shaping"
               width={660}
               height={290}
-              style={{ cursor: 'crosshair' }}
+              style={{ cursor: state.isPaused ? 'not-allowed' : 'crosshair' }}
               onPointerDown={(e) => {
                 draggingRef.current = true;
                 applyShapingAt(e);
@@ -326,6 +335,19 @@ export const Stage5Shaping: React.FC = () => {
                 draggingRef.current = false;
               }}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>PAUSED</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className={`status-banner ${sh.grindHeatC > 235 ? 'danger' : ''}`}>{feedback}</div>

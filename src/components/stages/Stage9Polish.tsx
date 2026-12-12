@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, FlaskConical, Sparkles } from 'lucide-react';
-import { ALLOYS, computeCompositeAlloy, GUARD_MATERIALS, HANDLE_MATERIALS } from '../../engine/alloys';
+import { ArrowRight, FlaskConical, Play, Sparkles } from 'lucide-react';
+import {
+  ALLOYS,
+  computeCompositeAlloy,
+  FLETCHING_MATERIALS,
+  GUARD_MATERIALS,
+  HANDLE_MATERIALS,
+  isArrowArchetype,
+  SHAFT_MATERIALS,
+} from '../../engine/alloys';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 
@@ -9,18 +17,26 @@ export const Stage9Polish: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRef = useRef(false);
   const [etching, setEtching] = useState(false);
+
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
+  const isBroadhead = state.metallurgy.archetypeId === 'broadhead_arrow';
+
   const [feedback, setFeedback] = useState(
-    'Drag across the blade on the buffing wheel to polish out scratches to Satin or Mirror sheen. Optionally dip in Ferric Chloride acid to reveal Damascus or Hamon patterns.'
+    isArrow
+      ? 'Drag across the arrowhead on the buffing wheel to polish it to Satin or Mirror sheen. Optionally dip in Ferric Chloride acid to reveal Damascus or Hamon patterns.'
+      : 'Drag across the blade on the buffing wheel to polish out scratches to Satin or Mirror sheen. Optionally dip in Ferric Chloride acid to reveal Damascus or Hamon patterns.'
   );
 
   const p = state.polish;
   const composite = computeCompositeAlloy(state.metallurgy);
   const guardSpec = GUARD_MATERIALS[state.handle.guardMaterial];
   const handleSpec = HANDLE_MATERIALS[state.handle.handleMaterial];
+  const shaftSpec = SHAFT_MATERIALS[state.arrow.shaftMaterial];
+  const fletchSpec = FLETCHING_MATERIALS[state.arrow.fletchingMaterial];
 
-  // Timed Ferric Chloride etch bath
+  // Timed Ferric Chloride etch bath (paused when simulation paused)
   useEffect(() => {
-    if (!etching) return;
+    if (!etching || state.isPaused) return;
     const t = window.setInterval(() => {
       const nextSec = p.etchDurationSec + 5;
       // Optimal contrast peaks around 55-75s; beyond 85s acid starts pitting
@@ -41,15 +57,23 @@ export const Stage9Polish: React.FC = () => {
       });
 
       if (nextSec > 85) {
-        setFeedback('Over-etching! Pull the blade out of the Ferric Chloride bath before acid pits the surface!');
+        setFeedback('Over-etching! Pull out of the Ferric Chloride bath before acid pits the surface!');
       } else if (nextSec >= 50) {
         setFeedback(`Deep etch contrast revealed (${nextSec}s) — pull out and neutralize when satisfied.`);
       }
     }, 300);
     return () => window.clearInterval(t);
-  }, [composite.etchContrastPotential, dispatch, etching, p.etchContrast, p.etchDurationSec, p.surfacePitting]);
+  }, [
+    composite.etchContrastPotential,
+    dispatch,
+    etching,
+    p.etchContrast,
+    p.etchDurationSec,
+    p.surfacePitting,
+    state.isPaused,
+  ]);
 
-  // Render Final Blade Polish & Damascus/Hamon Reveal Canvas
+  // Render Final Blade / Arrow Polish & Damascus/Hamon Reveal Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -65,26 +89,92 @@ export const Stage9Polish: React.FC = () => {
 
     const midY = H / 2;
 
-    // Handle + Guard
-    ctx.fillStyle = handleSpec.colorHex;
-    ctx.fillRect(42, midY - 17, 128, 34);
-    ctx.fillStyle = guardSpec.colorHex;
-    ctx.fillRect(170, midY - 38, 14, 76);
+    if (isArrow) {
+      // Nock
+      ctx.fillStyle = '#e0d6c2';
+      ctx.fillRect(36, midY - 6, 14, 12);
 
-    // Blade clipping path
+      // Fletching feathers near nock
+      const fletchCount = state.arrow.fletchingCount;
+      for (let f = 0; f < fletchCount; f++) {
+        const isTop = f % 2 === 0;
+        const fx = 64 + f * 18;
+        ctx.fillStyle = fletchSpec.colorHex;
+        ctx.strokeStyle = fletchSpec.accentHex;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(fx, midY + (isTop ? -6 : 6));
+        ctx.lineTo(fx + 14, midY + (isTop ? -30 : 30));
+        ctx.lineTo(fx + 42, midY + (isTop ? -26 : 26));
+        ctx.lineTo(fx + 32, midY + (isTop ? -6 : 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Wood / Carbon Shaft
+      ctx.fillStyle = shaftSpec.colorHex;
+      ctx.fillRect(50, midY - 6, 370, 12);
+      ctx.strokeStyle = shaftSpec.grainHex;
+      ctx.lineWidth = 1;
+      for (let gx = 65; gx < 410; gx += 22) {
+        ctx.beginPath();
+        ctx.moveTo(gx, midY - 3);
+        ctx.lineTo(gx + 12, midY + 3);
+        ctx.stroke();
+      }
+
+      // Pitch / Sinew collar
+      ctx.fillStyle = '#3a2b1d';
+      ctx.fillRect(408, midY - 9, 24, 18);
+      ctx.strokeStyle = 'rgba(255,235,200,0.35)';
+      ctx.strokeRect(408, midY - 9, 24, 18);
+    } else {
+      // Handle + Guard
+      ctx.fillStyle = handleSpec.colorHex;
+      ctx.fillRect(42, midY - 17, 128, 34);
+      ctx.fillStyle = guardSpec.colorHex;
+      ctx.fillRect(170, midY - 38, 14, 76);
+    }
+
+    const traceSteelPath = () => {
+      ctx.beginPath();
+      if (isArrow) {
+        if (isBroadhead) {
+          ctx.moveTo(432, midY - 10);
+          ctx.lineTo(482, midY - 36);
+          ctx.lineTo(612, midY);
+          ctx.lineTo(482, midY + 36);
+          ctx.lineTo(432, midY + 10);
+        } else {
+          ctx.moveTo(432, midY - 11);
+          ctx.lineTo(488, midY - 16);
+          ctx.lineTo(616, midY);
+          ctx.lineTo(488, midY + 16);
+          ctx.lineTo(432, midY + 11);
+        }
+      } else {
+        ctx.moveTo(184, midY - 24);
+        ctx.lineTo(545, midY - 20);
+        ctx.lineTo(618, midY);
+        ctx.lineTo(545, midY + 22);
+        ctx.lineTo(184, midY + 24);
+      }
+      ctx.closePath();
+    };
+
+    const steelLeft = isArrow ? 432 : 184;
+    const steelWidth = isArrow ? 190 : 440;
+    const steelHalfH = isArrow ? 38 : 28;
+
+    // Steel clipping path
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(184, midY - 24);
-    ctx.lineTo(545, midY - 20);
-    ctx.lineTo(618, midY);
-    ctx.lineTo(545, midY + 22);
-    ctx.lineTo(184, midY + 24);
-    ctx.closePath();
+    traceSteelPath();
     ctx.clip();
 
     // Base steel finish gradient (Raw -> Satin -> Mirror)
     const sheen = p.buffProgress / 100;
-    const baseGrad = ctx.createLinearGradient(184, midY - 26, 184, midY + 26);
+    const baseGrad = ctx.createLinearGradient(steelLeft, midY - steelHalfH, steelLeft, midY + steelHalfH);
     if (p.finishLevel === 'mirror') {
       baseGrad.addColorStop(0, '#eef2f6');
       baseGrad.addColorStop(0.45, '#b6bfc9');
@@ -100,7 +190,7 @@ export const Stage9Polish: React.FC = () => {
       baseGrad.addColorStop(1, '#3e4248');
     }
     ctx.fillStyle = baseGrad;
-    ctx.fillRect(184, midY - 28, 440, 56);
+    ctx.fillRect(steelLeft, midY - steelHalfH, steelWidth, steelHalfH * 2);
 
     // Procedural Damascus / San Mai Etch Pattern
     if (p.acidEtched && state.metallurgy.construction !== 'mono') {
@@ -114,12 +204,12 @@ export const Stage9Polish: React.FC = () => {
         ctx.strokeStyle = w % 2 === 0 ? darkColor : brightColor;
         ctx.lineWidth = state.metallurgy.construction === 'san_mai' ? 7 : 2.2;
         ctx.beginPath();
-        const baseOffset = -22 + (44 / waves) * w;
-        for (let x = 184; x <= 620; x += 8) {
+        const baseOffset = -steelHalfH + 4 + ((steelHalfH * 2 - 8) / waves) * w;
+        for (let x = steelLeft; x <= steelLeft + steelWidth; x += 8) {
           const yOff =
             baseOffset +
             Math.sin(x * 0.045 + w * 1.1) * (state.metallurgy.construction === 'san_mai' ? 4 : 5.5);
-          if (x === 184) ctx.moveTo(x, midY + yOff);
+          if (x === steelLeft) ctx.moveTo(x, midY + yOff);
           else ctx.lineTo(x, midY + yOff);
         }
         ctx.stroke();
@@ -133,9 +223,9 @@ export const Stage9Polish: React.FC = () => {
       ctx.strokeStyle = `rgba(240, 245, 250, ${hamonAlpha})`;
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      for (let x = 190; x <= 605; x += 10) {
+      for (let x = steelLeft + 6; x <= steelLeft + steelWidth - 10; x += 10) {
         const y = midY + 4 + Math.sin(x * 0.06) * 5;
-        if (x === 190) ctx.moveTo(x, y);
+        if (x === steelLeft + 6) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
@@ -143,31 +233,43 @@ export const Stage9Polish: React.FC = () => {
 
     // Specular mirror gleam streak
     if (sheen > 0.3) {
-      const gleamX = 220 + ((performance.now() * 0.06) % 360);
-      const gleam = ctx.createLinearGradient(gleamX - 30, midY - 26, gleamX + 30, midY + 26);
+      const gleamX = steelLeft + 15 + ((performance.now() * 0.06) % Math.max(80, steelWidth - 30));
+      const gleam = ctx.createLinearGradient(gleamX - 30, midY - steelHalfH, gleamX + 30, midY + steelHalfH);
       gleam.addColorStop(0, 'rgba(255,255,255,0)');
       gleam.addColorStop(0.5, `rgba(255,255,255,${0.22 * sheen})`);
       gleam.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = gleam;
-      ctx.fillRect(184, midY - 26, 440, 52);
+      ctx.fillRect(steelLeft, midY - steelHalfH, steelWidth, steelHalfH * 2);
     }
 
     ctx.restore();
 
-    // Blade outline
+    // Steel outline
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(184, midY - 24);
-    ctx.lineTo(545, midY - 20);
-    ctx.lineTo(618, midY);
-    ctx.lineTo(545, midY + 22);
-    ctx.lineTo(184, midY + 24);
-    ctx.closePath();
+    traceSteelPath();
     ctx.stroke();
-  }, [guardSpec.colorHex, handleSpec.colorHex, p, state.heatTreat.hamonVisibility, state.metallurgy, state.totalLayers]);
+  }, [
+    fletchSpec.accentHex,
+    fletchSpec.colorHex,
+    guardSpec.colorHex,
+    handleSpec.colorHex,
+    isArrow,
+    isBroadhead,
+    p,
+    shaftSpec.colorHex,
+    shaftSpec.grainHex,
+    state.arrow.fletchingCount,
+    state.heatTreat.hamonVisibility,
+    state.metallurgy,
+    state.totalLayers,
+  ]);
 
   const handleBuff = () => {
+    if (state.isPaused) {
+      setFeedback('Simulation paused — resume to buff.');
+      return;
+    }
     const nextBuff = Math.min(100, p.buffProgress + 6);
     const finishLevel = nextBuff >= 85 ? 'mirror' : nextBuff >= 40 ? 'satin' : 'raw';
     dispatch({ type: 'UPDATE_POLISH', patch: { buffProgress: nextBuff, finishLevel } });
@@ -175,7 +277,7 @@ export const Stage9Polish: React.FC = () => {
     setFeedback(
       finishLevel === 'mirror'
         ? 'Mirror polish achieved! Ready for acid etch or Proof-Testing.'
-        : `Buffing blade surface (${nextBuff}% → ${finishLevel} finish).`
+        : `Buffing ${isArrow ? 'arrowhead' : 'blade'} surface (${nextBuff}% → ${finishLevel} finish).`
     );
   };
 
@@ -185,7 +287,7 @@ export const Stage9Polish: React.FC = () => {
         <div>
           <h2 className="stage-heading">Stage 9 — Final Polish &amp; Acid Etch</h2>
           <p className="stage-desc">
-            Buff the blade to a Satin or Mirror finish, then optionally submerge it in Ferric Chloride to reveal
+            Buff the {isArrow ? 'arrowhead' : 'blade'} to a Satin or Mirror finish, then optionally submerge it in Ferric Chloride to reveal
             Damascus layers or a clay-quenched hamon line.
           </p>
         </div>
@@ -198,7 +300,7 @@ export const Stage9Polish: React.FC = () => {
             dispatch({ type: 'GO_TO_STAGE', stage: 10 });
           }}
         >
-          Finish &amp; Proof-Test Blade <ArrowRight size={16} />
+          {isArrow ? 'Finish & Proof-Test Arrow' : 'Finish & Proof-Test Blade'} <ArrowRight size={16} />
         </button>
       </div>
 
@@ -206,7 +308,7 @@ export const Stage9Polish: React.FC = () => {
         <div className="surface-panel">
           <div className="panel-section-title">
             <span>Buffing Wheel &amp; Finishing Bench</span>
-            <span className="metric-mono">Drag Across Blade to Buff</span>
+            <span className="metric-mono">Drag Across {isArrow ? 'Arrowhead' : 'Blade'} to Buff</span>
           </div>
 
           <div className="canvas-frame">
@@ -215,7 +317,7 @@ export const Stage9Polish: React.FC = () => {
               id="canvas-polish"
               width={660}
               height={270}
-              style={{ cursor: 'ew-resize' }}
+              style={{ cursor: state.isPaused ? 'not-allowed' : 'ew-resize' }}
               onPointerDown={() => {
                 draggingRef.current = true;
                 handleBuff();
@@ -230,6 +332,19 @@ export const Stage9Polish: React.FC = () => {
                 draggingRef.current = false;
               }}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>PAUSED</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="status-banner">{feedback}</div>

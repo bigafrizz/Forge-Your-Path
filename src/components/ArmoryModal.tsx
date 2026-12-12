@@ -1,6 +1,11 @@
 import React from 'react';
 import { Trash2, X } from 'lucide-react';
-import { ARCHETYPES, getConstructionLabel } from '../engine/alloys';
+import {
+  ARCHETYPES,
+  FLETCHING_MATERIALS,
+  getConstructionLabel,
+  SHAFT_MATERIALS,
+} from '../engine/alloys';
 import { useCraft } from '../engine/store';
 
 export const ArmoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -8,14 +13,20 @@ export const ArmoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Local Armory Gallery"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
           <div>
             <h2 className="stage-heading" style={{ fontSize: '1.25rem' }}>
               Local Armory Gallery
             </h2>
             <p className="stage-desc" style={{ fontSize: '0.82rem' }}>
-              Compare metallurgical performance across your forged blades ({armory.length} saved).
+              Compare metallurgical performance across your forged weapons ({armory.length} saved).
             </p>
           </div>
           <button className="btn btn-sm" onClick={onClose} aria-label="Close Armory">
@@ -25,12 +36,13 @@ export const ArmoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         {armory.length === 0 ? (
           <div className="status-banner">
-            No blades archived yet. Complete all 9 stages and save your weapon from the Proof-Testing Bench!
+            No weapons archived yet. Complete all 9 stages and save your weapon from the Proof-Testing Bench!
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
             {armory.map((item) => {
               const arch = ARCHETYPES[item.archetypeId];
+              const arrow = item.arrowSpec;
               return (
                 <div
                   key={item.id}
@@ -61,6 +73,13 @@ export const ArmoryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                       {item.report.hrc} HRC · Tough {item.report.toughness} · Edge {item.report.edgeRetention} · Score{' '}
                       {item.report.overallScore}
                     </div>
+                    {arrow && (
+                      <div className="metric-mono" style={{ fontSize: '0.72rem', color: 'var(--brass)', marginTop: 3 }}>
+                        {SHAFT_MATERIALS[arrow.shaftMaterial].name} · {arrow.fletchingCount}x{' '}
+                        {arrow.fletchingStyle} {FLETCHING_MATERIALS[arrow.fletchingMaterial].name} ·{' '}
+                        {arrow.focPercent}% FOC · {arrow.totalWeightGrams}g ({Math.round(arrow.totalWeightGrams * 15.432)} gr)
+                      </div>
+                    )}
                   </div>
                   <button
                     className="btn btn-sm btn-danger"

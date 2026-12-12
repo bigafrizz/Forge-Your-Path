@@ -15,7 +15,11 @@ export type WeaponArchetypeId =
   | 'dagger'
   | 'shortsword'
   | 'longsword'
-  | 'hatchet';
+  | 'hatchet'
+  | 'broadhead_arrow'
+  | 'bodkin_arrow';
+
+export type WeaponClass = 'blade' | 'arrow';
 
 export type AlloyId = '1084' | '1095' | '15N20' | '5160' | 'W2' | 'O1' | '1018';
 
@@ -36,6 +40,14 @@ export type HandleMaterialId =
   | 'micarta'
   | 'g10'
   | 'antler';
+
+export type ArrowMountType = 'socket' | 'tanged';
+
+export type ShaftMaterialId = 'ash' | 'cedar' | 'birch' | 'bamboo' | 'carbon';
+
+export type FletchingMaterialId = 'goose' | 'turkey' | 'flu_flu' | 'vane';
+
+export type FletchingStyle = 'straight' | 'offset' | 'helical';
 
 export interface AlloySpec {
   id: AlloyId;
@@ -67,6 +79,7 @@ export interface AlloySpec {
 
 export interface WeaponArchetype {
   id: WeaponArchetypeId;
+  weaponClass: WeaponClass;
   name: string;
   category: string;
   description: string;
@@ -87,6 +100,8 @@ export interface WeaponArchetype {
   };
   /** Ideal Point of Balance in mm forward of guard */
   idealBalanceMm: number;
+  /** Ideal Front-of-Center % for arrows */
+  idealFocPct?: { min: number; max: number };
   recommendedBevel: BevelGrind;
   /** Normalized 2D silhouette points (0..1 x along length, -0.5..0.5 y half-width) */
   silhouetteTop: Array<[number, number]>;
@@ -212,6 +227,23 @@ export interface HandleState {
   balancePointMm: number;
 }
 
+export interface ArrowAssemblyState {
+  mountType: ArrowMountType;
+  shaftMaterial: ShaftMaterialId;
+  shaftLengthMm: number; // 680..860
+  fletchingMaterial: FletchingMaterialId;
+  fletchingStyle: FletchingStyle;
+  fletchingCount: 3 | 4;
+  headMounted: boolean;
+  /** 0..100 binding/seating progress per fletch vane */
+  fletchingSeating: number[];
+  fitQuality: number; // 0..100
+  headMassGrams: number;
+  totalWeightGrams: number;
+  focPercent: number; // Front-of-Center %
+  flightStability: number; // 0..100
+}
+
 export interface PolishState {
   buffProgress: number; // 0..100
   finishLevel: 'raw' | 'satin' | 'mirror';
@@ -251,6 +283,7 @@ export interface CraftState {
   weaponName: string;
   stage: StageId;
   highestStageReached: StageId;
+  isPaused: boolean;
   showPyrometer: boolean;
   soundEnabled: boolean;
   metallurgy: MetallurgyConfig;
@@ -272,6 +305,7 @@ export interface CraftState {
   heatTreat: HeatTreatState;
   sharpening: SharpeningState;
   handle: HandleState;
+  arrow: ArrowAssemblyState;
   polish: PolishState;
   /** Failures & Proof Testing */
   failures: FailureEvent[];
@@ -294,5 +328,13 @@ export interface ArmoryEntry {
   hamonVisibility: number;
   guardMaterial: GuardMaterialId;
   handleMaterial: HandleMaterialId;
+  arrowSpec?: {
+    shaftMaterial: ShaftMaterialId;
+    fletchingMaterial: FletchingMaterialId;
+    fletchingStyle: FletchingStyle;
+    fletchingCount: 3 | 4;
+    focPercent: number;
+    totalWeightGrams: number;
+  };
   report: CraftReport;
 }

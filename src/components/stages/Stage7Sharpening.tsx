@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Compass, Sparkles } from 'lucide-react';
-import { ARCHETYPES } from '../../engine/alloys';
+import { ArrowRight, CheckCircle2, Compass, Play, Sparkles } from 'lucide-react';
+import { ARCHETYPES, isArrowArchetype } from '../../engine/alloys';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 
@@ -17,13 +17,18 @@ export const Stage7Sharpening: React.FC = () => {
   const draggingRef = useRef(false);
   const lastXRef = useRef<number | null>(null);
   const [bladePos, setBladePos] = useState({ x: 330, y: 155 });
-  const [feedback, setFeedback] = useState(
-    'Set your sharpening angle within the archetype sweet spot, then sweep the blade steadily across the wet stone.'
-  );
 
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
+  const isBroadhead = state.metallurgy.archetypeId === 'broadhead_arrow';
   const sp = state.sharpening;
   const activeStone = GRITS.find((g) => g.grit === sp.currentGrit) ?? GRITS[0];
+
+  const [feedback, setFeedback] = useState(
+    isArrow
+      ? 'Set your honing angle within the point sweet spot, then sweep the arrowhead steadily across the wet stone.'
+      : 'Set your sharpening angle within the archetype sweet spot, then sweep the blade steadily across the wet stone.'
+  );
 
   // Render Whetstone Canvas
   useEffect(() => {
@@ -63,7 +68,7 @@ export const Stage7Sharpening: React.FC = () => {
     ctx.font = 'bold 13px "JetBrains Mono", monospace';
     ctx.fillText(`WATERSTONE #${activeStone.grit}`, 138, 122);
 
-    // Draw moving blade angled on stone
+    // Draw moving blade or arrowhead angled on stone
     ctx.save();
     ctx.translate(bladePos.x, bladePos.y);
     ctx.rotate(-0.36);
@@ -73,31 +78,83 @@ export const Stage7Sharpening: React.FC = () => {
     bladeGrad.addColorStop(0.5, '#d5dce3');
     bladeGrad.addColorStop(1, '#8c959f');
     ctx.fillStyle = bladeGrad;
-    ctx.beginPath();
-    ctx.moveTo(-115, -14);
-    ctx.lineTo(95, -14);
-    ctx.lineTo(128, 0);
-    ctx.lineTo(95, 16);
-    ctx.lineTo(-115, 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
 
-    // Tang stub
-    ctx.fillStyle = '#3b3530';
-    ctx.fillRect(-155, -7, 40, 14);
+    if (isArrow) {
+      if (isBroadhead) {
+        // Flared broadhead triangular wings
+        ctx.beginPath();
+        ctx.moveTo(-45, -8);
+        ctx.lineTo(-10, -28);
+        ctx.lineTo(78, 0);
+        ctx.lineTo(-10, 28);
+        ctx.lineTo(-45, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Central ridge
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.moveTo(-45, 0);
+        ctx.lineTo(76, 0);
+        ctx.stroke();
+      } else {
+        // Narrow faceted bodkin spike
+        ctx.beginPath();
+        ctx.moveTo(-48, -9);
+        ctx.lineTo(4, -14);
+        ctx.lineTo(86, 0);
+        ctx.lineTo(4, 14);
+        ctx.lineTo(-48, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.moveTo(-46, 0);
+        ctx.lineTo(84, 0);
+        ctx.stroke();
+      }
+
+      // Socket / tang collar
+      ctx.fillStyle = '#3b3530';
+      ctx.fillRect(-92, -8, 47, 16);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-115, -14);
+      ctx.lineTo(95, -14);
+      ctx.lineTo(128, 0);
+      ctx.lineTo(95, 16);
+      ctx.lineTo(-115, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Tang stub
+      ctx.fillStyle = '#3b3530';
+      ctx.fillRect(-155, -7, 40, 14);
+    }
     ctx.restore();
 
     // Angle indicator arc
     ctx.fillStyle = '#e7c578';
     ctx.font = '12px "JetBrains Mono", monospace';
     ctx.fillText(`HOLD ANGLE: ${sp.targetAngleDeg}°`, 20, 28);
-  }, [activeStone, bladePos, sp.targetAngleDeg]);
+  }, [activeStone, bladePos, isArrow, isBroadhead, sp.targetAngleDeg]);
 
   const handleMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current) return;
+    if (state.isPaused) {
+      setFeedback('Simulation paused — resume to sharpen.');
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -165,10 +222,12 @@ export const Stage7Sharpening: React.FC = () => {
     <div>
       <div className="stage-header-bar">
         <div>
-          <h2 className="stage-heading">Stage 7 — Final Blade Sharpening</h2>
+          <h2 className="stage-heading">
+            Stage 7 — Final {isArrow ? 'Point & Edge' : 'Blade'} Sharpening
+          </h2>
           <p className="stage-desc">
             Progress through coarse to mirror whetstones at {arch.idealBevelAngleDeg.min}–{arch.idealBevelAngleDeg.max}°
-            to raise a clean burr and polish a razor edge apex.
+            to raise a clean burr and polish a razor {isArrow ? 'point apex' : 'edge apex'}.
           </p>
         </div>
         <button
@@ -177,7 +236,7 @@ export const Stage7Sharpening: React.FC = () => {
           disabled={!canAdvance}
           onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 8 })}
         >
-          Proceed to Handle Assembly <ArrowRight size={16} />
+          {isArrow ? 'Proceed to Shaft & Fletching' : 'Proceed to Handle Assembly'} <ArrowRight size={16} />
         </button>
       </div>
 
@@ -185,7 +244,9 @@ export const Stage7Sharpening: React.FC = () => {
         <div className="surface-panel">
           <div className="panel-section-title">
             <span>Japanese Waterstone Bench</span>
-            <span className="metric-mono">Drag Blade Left ↔ Right Across Stone</span>
+            <span className="metric-mono">
+              Drag {isArrow ? 'Arrowhead' : 'Blade'} Left ↔ Right Across Stone
+            </span>
           </div>
 
           <div className="stack-row" style={{ marginBottom: '0.75rem' }}>
@@ -207,7 +268,7 @@ export const Stage7Sharpening: React.FC = () => {
               id="canvas-sharpening"
               width={660}
               height={300}
-              style={{ cursor: 'grab' }}
+              style={{ cursor: state.isPaused ? 'not-allowed' : 'grab' }}
               onPointerDown={(e) => {
                 draggingRef.current = true;
                 lastXRef.current = null;
@@ -223,6 +284,19 @@ export const Stage7Sharpening: React.FC = () => {
                 lastXRef.current = null;
               }}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>PAUSED</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="status-banner">{feedback}</div>

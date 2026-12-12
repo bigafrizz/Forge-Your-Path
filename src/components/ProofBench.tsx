@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Award, CheckCircle2, Hammer, PlusCircle, Save, Scissors, ShieldAlert, Waves } from 'lucide-react';
-import { ARCHETYPES, getConstructionLabel } from '../engine/alloys';
+import { ARCHETYPES, getConstructionLabel, isArrowArchetype } from '../engine/alloys';
 import { computeCraftReport, evaluateProofTests } from '../engine/grading';
 import { smithyAudio } from '../engine/sound';
 import { useCraft } from '../engine/store';
@@ -11,6 +11,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
   const [savedNotice, setSavedNotice] = useState(false);
 
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
   const report = computeCraftReport(state);
   const outcomes = evaluateProofTests(state, report);
   const pt = state.proofTests;
@@ -30,6 +31,16 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
       hamonVisibility: state.heatTreat.hamonVisibility,
       guardMaterial: state.handle.guardMaterial,
       handleMaterial: state.handle.handleMaterial,
+      arrowSpec: isArrow
+        ? {
+            shaftMaterial: state.arrow.shaftMaterial,
+            fletchingMaterial: state.arrow.fletchingMaterial,
+            fletchingStyle: state.arrow.fletchingStyle,
+            fletchingCount: state.arrow.fletchingCount,
+            focPercent: state.arrow.focPercent,
+            totalWeightGrams: state.arrow.totalWeightGrams,
+          }
+        : undefined,
       report,
     };
     saveToArmory(entry);
@@ -52,7 +63,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
             className="btn"
             onClick={() => dispatch({ type: 'RESET_ALL' })}
           >
-            <PlusCircle size={15} /> Forge New Blade
+            <PlusCircle size={15} /> Forge New Weapon
           </button>
           <button className="btn btn-brass" onClick={onOpenArmory}>
             View Armory
@@ -69,7 +80,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.1rem' }}>
-            {/* Flex Test */}
+            {/* Flex / Spine Test */}
             <div
               style={{
                 padding: '0.85rem',
@@ -80,7 +91,8 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
             >
               <div className="metric-row">
                 <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Waves size={15} /> Lateral Flex &amp; Spring-Back Test
+                  <Waves size={15} />{' '}
+                  {isArrow ? "Launch Spine & Archer's Paradox Flex Test" : 'Lateral Flex & Spring-Back Test'}
                 </strong>
                 <button
                   id="btn-test-flex"
@@ -97,7 +109,13 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                     });
                   }}
                 >
-                  {pt.flexTested ? 'Re-Run Flex Test' : 'Run Flex Test'}
+                  {pt.flexTested
+                    ? isArrow
+                      ? 'Re-Run Spine Test'
+                      : 'Re-Run Flex Test'
+                    : isArrow
+                      ? 'Run Spine Flex Test'
+                      : 'Run Flex Test'}
                 </button>
               </div>
               {pt.flexTested && (
@@ -105,13 +123,15 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                   className={`hint-item ${pt.flexPassed ? 'good' : 'warning'}`}
                   style={{ marginTop: '0.5rem' }}
                 >
-                  <div className="hint-title">{pt.flexPassed ? 'PASSED — True Elastic Return' : 'FAILED — Plastic Bend / Fracture'}</div>
+                  <div className="hint-title">
+                    {pt.flexPassed ? 'PASSED — Clean Elastic Recovery' : 'FAILED — Spine / Joint Stress'}
+                  </div>
                   <div className="hint-detail">{pt.flexNote}</div>
                 </div>
               )}
             </div>
 
-            {/* Cut Test */}
+            {/* Cut / Flight & Penetration Test */}
             <div
               style={{
                 padding: '0.85rem',
@@ -122,7 +142,8 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
             >
               <div className="metric-row">
                 <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Scissors size={15} /> Tatami &amp; Hemp Rope Cut Test
+                  <Scissors size={15} />{' '}
+                  {isArrow ? '40-Yard Flight & Target Penetration Test' : 'Tatami & Hemp Rope Cut Test'}
                 </strong>
                 <button
                   id="btn-test-cut"
@@ -139,7 +160,13 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                     });
                   }}
                 >
-                  {pt.cutTested ? 'Re-Run Cut Test' : 'Run Cut Test'}
+                  {pt.cutTested
+                    ? isArrow
+                      ? 'Re-Run Flight Test'
+                      : 'Re-Run Cut Test'
+                    : isArrow
+                      ? 'Run Flight & Penetration Test'
+                      : 'Run Cut Test'}
                 </button>
               </div>
               {pt.cutTested && (
@@ -147,7 +174,9 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                   className={`hint-item ${pt.cutScore >= 70 ? 'good' : 'tip'}`}
                   style={{ marginTop: '0.5rem' }}
                 >
-                  <div className="hint-title">Cut Performance: {pt.cutScore}/100</div>
+                  <div className="hint-title">
+                    {isArrow ? `Flight & Penetration: ${pt.cutScore}/100` : `Cut Performance: ${pt.cutScore}/100`}
+                  </div>
                   <div className="hint-detail">{pt.cutNote}</div>
                 </div>
               )}
@@ -164,7 +193,8 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
             >
               <div className="metric-row">
                 <strong style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Hammer size={15} /> Hardwood &amp; Antler Impact Shock Test
+                  <Hammer size={15} />{' '}
+                  {isArrow ? 'Armor Plate & Hardwood Impact Test' : 'Hardwood & Antler Impact Shock Test'}
                 </strong>
                 <button
                   id="btn-test-impact"
@@ -190,7 +220,11 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                   style={{ marginTop: '0.5rem' }}
                 >
                   <div className="hint-title">
-                    {pt.impactPassed ? 'PASSED — Edge & Welds Intact' : 'ISSUE — Shock Stress Detected'}
+                    {pt.impactPassed
+                      ? isArrow
+                        ? 'PASSED — Point & Binding Intact'
+                        : 'PASSED — Edge & Welds Intact'
+                      : 'ISSUE — Shock Stress Detected'}
                   </div>
                   <div className="hint-detail">{pt.impactNote}</div>
                 </div>
@@ -227,6 +261,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                 {state.metallurgy.coreAlloy}
                 {state.metallurgy.construction !== 'mono' ? ` / ${state.metallurgy.secondaryAlloy}` : ''} ·{' '}
                 {state.totalLayers}L · {report.hrc} HRC
+                {isArrow ? ` · ${state.arrow.focPercent}% FOC · ${state.arrow.totalWeightGrams}g` : ''}
               </div>
             </div>
           </div>
@@ -274,7 +309,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
           </div>
 
           <div className="metric-row">
-            <span>Edge Keenness</span>
+            <span>{isArrow ? 'Point & Edge Keenness' : 'Edge Keenness'}</span>
             <span className="metric-mono">{report.edgeKeenness}/100</span>
           </div>
           <div className="bar-track">
@@ -282,7 +317,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
           </div>
 
           <div className="metric-row">
-            <span>Balance &amp; Ergonomics</span>
+            <span>{isArrow ? 'FOC Balance & Flight' : 'Balance & Ergonomics'}</span>
             <span className="metric-mono">{report.balanceScore}/100</span>
           </div>
           <div className="bar-track">
@@ -311,7 +346,9 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
                 setSavedNotice(false);
                 dispatch({ type: 'SET_WEAPON_NAME', name: e.target.value });
               }}
-              placeholder="e.g., Dawnbreaker Damascus Gladius"
+              placeholder={
+                isArrow ? 'e.g., Agincourt Helical Broadhead' : 'e.g., Dawnbreaker Damascus Gladius'
+              }
             />
           </div>
 

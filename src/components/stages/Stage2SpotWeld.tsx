@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, RotateCcw, Zap } from 'lucide-react';
+import { ArrowRight, Play, RotateCcw, Zap } from 'lucide-react';
 import {
   computeHandleWeldStrength,
   createInitialSpotWelds,
@@ -35,6 +35,7 @@ export const Stage2SpotWeld: React.FC = () => {
 
   const holdStartRef = useRef<number | null>(null);
   const sparksRef = useRef<Spark[]>([]);
+  const effectiveActiveWeldId = state.isPaused ? null : activeWeldId;
 
   // Live welding timer & canvas animation
   useEffect(() => {
@@ -108,7 +109,7 @@ export const Stage2SpotWeld: React.FC = () => {
       for (const wp of state.handleWelds) {
         const pt = WELD_COORDS[wp.id];
         if (!pt) continue;
-        const isCurrent = activeWeldId === wp.id;
+        const isCurrent = effectiveActiveWeldId === wp.id;
 
         if (wp.welded) {
           // Rendered weld bead
@@ -136,7 +137,7 @@ export const Stage2SpotWeld: React.FC = () => {
         }
 
         // Active arc flash
-        if (isCurrent && holdStartRef.current !== null) {
+        if (isCurrent && holdStartRef.current !== null && !state.isPaused) {
           const elapsed = (performance.now() - holdStartRef.current) / 1000;
           setHoldSec(elapsed);
 
@@ -168,10 +169,12 @@ export const Stage2SpotWeld: React.FC = () => {
       // Update and render sparks
       sparksRef.current = sparksRef.current.filter((sp) => sp.life > 0);
       for (const sp of sparksRef.current) {
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vy += 0.16;
-        sp.life -= 0.045;
+        if (!state.isPaused) {
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.vy += 0.16;
+          sp.life -= 0.045;
+        }
         ctx.fillStyle = `rgba(255, ${Math.round(160 + sp.life * 95)}, 80, ${sp.life})`;
         ctx.fillRect(sp.x, sp.y, 2.5, 2.5);
       }
@@ -181,7 +184,7 @@ export const Stage2SpotWeld: React.FC = () => {
 
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
-  }, [activeWeldId, state.handleWelds, state.metallurgy.construction, state.totalLayers]);
+  }, [effectiveActiveWeldId, state.handleWelds, state.isPaused, state.metallurgy.construction, state.totalLayers]);
 
   const findNearestWeld = (e: React.PointerEvent<HTMLCanvasElement>): string | null => {
     const canvas = canvasRef.current;
@@ -198,6 +201,10 @@ export const Stage2SpotWeld: React.FC = () => {
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (state.isPaused) {
+      setFeedback('Simulation is paused — press Resume (or P) to tack-weld.');
+      return;
+    }
     const targetId = findNearestWeld(e);
     if (!targetId) return;
     setActiveWeldId(targetId);
@@ -208,6 +215,12 @@ export const Stage2SpotWeld: React.FC = () => {
 
   const finishWeld = () => {
     if (!activeWeldId || holdStartRef.current === null) return;
+    if (state.isPaused) {
+      setActiveWeldId(null);
+      holdStartRef.current = null;
+      setHoldSec(0);
+      return;
+    }
     const duration = Math.max(0.15, (performance.now() - holdStartRef.current) / 1000);
     const result = evaluateSpotWeld(amperage, duration);
 
@@ -277,11 +290,24 @@ export const Stage2SpotWeld: React.FC = () => {
               id="canvas-spot-weld"
               width={660}
               height={340}
-              style={{ cursor: 'crosshair' }}
+              style={{ cursor: state.isPaused ? 'not-allowed' : 'crosshair' }}
               onPointerDown={handlePointerDown}
               onPointerUp={finishWeld}
               onPointerLeave={finishWeld}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>PAUSED</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Live Heat Input Gauge */}
