@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Flame, Hammer, Layers, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, Hammer, Layers, Pause, Play, Wrench } from 'lucide-react';
 import { ARCHETYPES, computeCompositeAlloy } from '../../engine/alloys';
 import {
   applyHammerStrike,
@@ -21,6 +21,10 @@ interface Spark {
 }
 
 type ForgingTool = 'hammer_flat' | 'hammer_peen' | 'press';
+
+function getBilletScaleX(totalLen: number): number {
+  return Math.min(3.4, 450 / Math.max(70, totalLen));
+}
 
 export const Stage4Forging: React.FC = () => {
   const { state, dispatch } = useCraft();
@@ -47,10 +51,11 @@ export const Stage4Forging: React.FC = () => {
   const composite = computeCompositeAlloy(state.metallurgy);
   const metrics = computeBilletMetrics(state.segments, state.metallurgy);
 
-  // Continuous cooling on the anvil
+  // Continuous cooling on the anvil (frozen while paused)
   useEffect(() => {
     const timer = window.setInterval(() => {
       const cur = stateRef.current;
+      if (cur.isPaused) return;
       const cooled = stepAirCooling(cur.segments, 0.16, 1.0);
       dispatch({ type: 'UPDATE_FORGE_STATE', patch: { segments: cooled } });
     }, 160);
@@ -117,14 +122,13 @@ export const Stage4Forging: React.FC = () => {
         );
       }
 
-      if (pressFlashRef.current > 0) {
+      if (!cur.isPaused && pressFlashRef.current > 0) {
         pressFlashRef.current = Math.max(0, pressFlashRef.current - 0.1);
       }
 
       // Render 12 Billet segments scaled proportionally to their real length & width
       const totalLen = cur.segments.reduce((s, seg) => s + seg.lengthMm, 0);
-      const maxDrawW = 450;
-      const scaleX = Math.min(1.6, maxDrawW / Math.max(120, totalLen));
+      const scaleX = getBilletScaleX(totalLen);
       const drawTotalW = totalLen * scaleX;
       let cursorX = (W - drawTotalW) / 2;
       const baseY = 178;
@@ -138,7 +142,7 @@ export const Stage4Forging: React.FC = () => {
       for (let i = 0; i < cur.segments.length; i++) {
         const seg = cur.segments[i];
         const sw = seg.lengthMm * scaleX;
-        const sh = Math.max(16, Math.min(68, seg.widthMm * 0.72));
+        const sh = Math.max(20, Math.min(68, seg.widthMm * 0.72));
         const rgb = temperatureToRgb(seg.temperatureC);
 
         if (seg.temperatureC > 640) {
@@ -181,12 +185,32 @@ export const Stage4Forging: React.FC = () => {
       // Sparks
       sparksRef.current = sparksRef.current.filter((sp) => sp.life > 0);
       for (const sp of sparksRef.current) {
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        sp.vy += 0.22;
-        sp.life -= 0.04;
+        if (!cur.isPaused) {
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.vy += 0.22;
+          sp.life -= 0.04;
+        }
         ctx.fillStyle = `rgba(255, ${Math.round(145 + sp.life * 105)}, 60, ${sp.life})`;
         ctx.fillRect(sp.x, sp.y, 2.5, 2.5);
+      }
+
+      // Live hovered segment tooltip on canvas
+      if (hoveredSeg !== null && cur.segments[hoveredSeg]) {
+        const seg = cur.segments[hoveredSeg];
+        const label = cur.showPyrometer
+          ? `Seg #${hoveredSeg + 1}: ${Math.round(seg.temperatureC)}°C`
+          : `Seg #${hoveredSeg + 1}: ${getHeatColorName(seg.temperatureC)}`;
+        const tx = Math.min(W - 190, Math.max(12, (W - drawTotalW) / 2 + hoveredSeg * (drawTotalW / cur.segments.length) - 24));
+        const ty = baseY - 56;
+        ctx.fillStyle = 'rgba(18, 15, 13, 0.9)';
+        ctx.fillRect(tx, ty, 176, 22);
+        ctx.strokeStyle = 'rgba(255, 220, 150, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx, ty, 176, 22);
+        ctx.fillStyle = '#f5e6cc';
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillText(label, tx + 8, ty + 15);
       }
 
       raf = requestAnimationFrame(draw);
@@ -202,7 +226,7 @@ export const Stage4Forging: React.FC = () => {
     const rect = canvas.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
     const totalLen = state.segments.reduce((s, seg) => s + seg.lengthMm, 0);
-    const scaleX = Math.min(1.6, 450 / Math.max(120, totalLen));
+    const scaleX = getBilletScaleX(totalLen);
     const drawTotalW = totalLen * scaleX;
     let cursorX = (canvas.width - drawTotalW) / 2;
 
@@ -215,6 +239,11 @@ export const Stage4Forging: React.FC = () => {
   };
 
   const handleStrike = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (state.isPaused) {
+      setFeedback('Simulation paused — resume to strike or fold.');
+      setAlertDanger(false);
+      return;
+    }
     if (!state.handleAttached) {
       setFeedback('Forge handle snapped! Re-weld it in Stage 2 before forging.');
       setAlertDanger(true);
@@ -306,6 +335,11 @@ export const Stage4Forging: React.FC = () => {
   };
 
   const handleFold = () => {
+    if (state.isPaused) {
+      setFeedback('Simulation paused — resume before folding the billet.');
+      setAlertDanger(false);
+      return;
+    }
     if (state.metallurgy.construction !== 'damascus') return;
     if (metrics.avgWeldIntegrity < 78) {
       setFeedback('Set your current forge weld above 78% integrity before folding!');
@@ -343,6 +377,21 @@ export const Stage4Forging: React.FC = () => {
         </div>
         <div className="stack-row">
           <button
+            id="btn-stage4-pause"
+            className={`btn ${state.isPaused ? 'btn-primary' : 'btn-brass'}`}
+            onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+          >
+            {state.isPaused ? (
+              <>
+                <Play size={15} /> Resume Cooling
+              </>
+            ) : (
+              <>
+                <Pause size={15} /> Pause Cooling
+              </>
+            )}
+          </button>
+          <button
             id="btn-return-forge"
             className="btn btn-brass"
             onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 3, saveCheckpoint: false })}
@@ -365,7 +414,13 @@ export const Stage4Forging: React.FC = () => {
           <div className="panel-section-title">
             <span>{tool === 'press' ? 'Hydraulic Forging Press' : 'Anvil & Hammer Station'}</span>
             <span className="metric-mono">
-              {state.showPyrometer ? `Avg ${metrics.avgTempC}°C` : getHeatColorName(metrics.avgTempC)}
+              {state.showPyrometer
+                ? hoveredSeg !== null
+                  ? `Seg #${hoveredSeg + 1}: ${Math.round(state.segments[hoveredSeg].temperatureC)}°C`
+                  : `Avg ${metrics.avgTempC}°C`
+                : getHeatColorName(
+                    hoveredSeg !== null ? state.segments[hoveredSeg].temperatureC : metrics.avgTempC
+                  )}
             </span>
           </div>
 
@@ -399,11 +454,24 @@ export const Stage4Forging: React.FC = () => {
               id="canvas-forging"
               width={660}
               height={310}
-              style={{ cursor: 'pointer' }}
+              style={{ cursor: state.isPaused ? 'not-allowed' : 'pointer' }}
               onPointerMove={(e) => setHoveredSeg(getSegmentAtClientX(e))}
               onPointerLeave={() => setHoveredSeg(null)}
               onPointerDown={handleStrike}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>COOLING PAUSED · HOVER TO INSPECT TEMP</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {tool !== 'press' && (

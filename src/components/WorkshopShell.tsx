@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Flame,
+  Pause,
+  Play,
   RotateCcw,
   Thermometer,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { isArrowArchetype } from '../engine/alloys';
 import { useCraft } from '../engine/store';
 import type { StageId } from '../engine/types';
 import { ArmoryModal } from './ArmoryModal';
@@ -18,25 +21,46 @@ import { Stage4Forging } from './stages/Stage4Forging';
 import { Stage5Shaping } from './stages/Stage5Shaping';
 import { Stage6Hardening } from './stages/Stage6Hardening';
 import { Stage7Sharpening } from './stages/Stage7Sharpening';
+import { Stage8ArrowAssembly } from './stages/Stage8ArrowAssembly';
 import { Stage8Handle } from './stages/Stage8Handle';
 import { Stage9Polish } from './stages/Stage9Polish';
-
-const STAGES: Array<{ id: StageId; short: string }> = [
-  { id: 1, short: 'Alloys & Layers' },
-  { id: 2, short: 'Spot Weld' },
-  { id: 3, short: 'Forge Heat' },
-  { id: 4, short: 'Anvil / Press' },
-  { id: 5, short: 'Shaping' },
-  { id: 6, short: 'Hardening' },
-  { id: 7, short: 'Sharpening' },
-  { id: 8, short: 'Handle' },
-  { id: 9, short: 'Polish & Etch' },
-  { id: 10, short: 'Proof Bench' },
-];
 
 export const WorkshopShell: React.FC = () => {
   const { state, dispatch, armory } = useCraft();
   const [armoryOpen, setArmoryOpen] = useState(false);
+
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
+
+  const stages: Array<{ id: StageId; short: string }> = [
+    { id: 1, short: 'Alloys & Layers' },
+    { id: 2, short: 'Spot Weld' },
+    { id: 3, short: 'Forge Heat' },
+    { id: 4, short: 'Anvil / Press' },
+    { id: 5, short: 'Shaping' },
+    { id: 6, short: 'Hardening' },
+    { id: 7, short: 'Sharpening' },
+    { id: 8, short: isArrow ? 'Shaft & Fletching' : 'Handle' },
+    { id: 9, short: 'Polish & Etch' },
+    { id: 10, short: 'Proof Bench' },
+  ];
+
+  // Global keyboard shortcut 'P' to toggle pause (ignoring text inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_PAUSE' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dispatch]);
 
   const renderStage = () => {
     switch (state.stage) {
@@ -55,7 +79,7 @@ export const WorkshopShell: React.FC = () => {
       case 7:
         return <Stage7Sharpening />;
       case 8:
-        return <Stage8Handle />;
+        return isArrow ? <Stage8ArrowAssembly /> : <Stage8Handle />;
       case 9:
         return <Stage9Polish />;
       case 10:
@@ -77,6 +101,22 @@ export const WorkshopShell: React.FC = () => {
         </div>
 
         <div className="header-actions">
+          <button
+            id="btn-toggle-pause"
+            className={`btn btn-sm ${state.isPaused ? 'btn-primary' : ''}`}
+            onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+            title="Pause or resume simulation timers (Shortcut: P)"
+          >
+            {state.isPaused ? (
+              <>
+                <Play size={14} /> Resume (P)
+              </>
+            ) : (
+              <>
+                <Pause size={14} /> Pause (P)
+              </>
+            )}
+          </button>
           <button
             id="btn-toggle-pyrometer"
             className={`btn btn-sm ${state.showPyrometer ? 'btn-brass' : ''}`}
@@ -114,7 +154,7 @@ export const WorkshopShell: React.FC = () => {
       </header>
 
       <nav className="stage-rail" aria-label="Crafting stages">
-        {STAGES.map((st) => {
+        {stages.map((st) => {
           const unlocked = st.id <= state.highestStageReached;
           const active = state.stage === st.id;
           const completed = st.id < state.highestStageReached;
@@ -132,6 +172,21 @@ export const WorkshopShell: React.FC = () => {
           );
         })}
       </nav>
+
+      {state.isPaused && (
+        <div className="pause-banner" role="status">
+          <span>
+            <strong>SIMULATION PAUSED</strong> — Forge heating, cooling, and bath timers are frozen. You can still inspect temperatures and read hints.
+          </span>
+          <button
+            id="btn-banner-resume"
+            className="btn btn-sm btn-primary"
+            onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+          >
+            <Play size={13} /> Resume
+          </button>
+        </div>
+      )}
 
       <main className="workbench-main">{renderStage()}</main>
 

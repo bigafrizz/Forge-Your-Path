@@ -1,11 +1,15 @@
 import {
   ARCHETYPES,
   computeCompositeAlloy,
+  FLETCHING_MATERIALS,
   GUARD_MATERIALS,
   HANDLE_MATERIALS,
+  isArrowArchetype,
+  SHAFT_MATERIALS,
 } from './alloys';
 import { computeBilletMetrics } from './forging';
 import type {
+  ArrowAssemblyState,
   CraftReport,
   CraftState,
   GuardMaterialId,
@@ -53,10 +57,95 @@ export function computeHandlePhysics(
 }
 
 /**
+ * Computes forged arrowhead mass, total arrow weight, Front-of-Center (FOC %), and flight stability.
+ */
+export function computeArrowPhysics(
+  state: CraftState,
+  arrow: Pick<
+    ArrowAssemblyState,
+    | 'mountType'
+    | 'shaftMaterial'
+    | 'shaftLengthMm'
+    | 'fletchingMaterial'
+    | 'fletchingStyle'
+    | 'fletchingCount'
+  >
+): {
+  headMassGrams: number;
+  totalWeightGrams: number;
+  focPercent: number;
+  flightStability: number;
+} {
+  const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const metrics = computeBilletMetrics(state.segments, state.metallurgy);
+  const shaftSpec = SHAFT_MATERIALS[arrow.shaftMaterial];
+  const fletchSpec = FLETCHING_MATERIALS[arrow.fletchingMaterial];
+
+  const fillFactor = state.metallurgy.archetypeId === 'broadhead_arrow' ? 0.21 : 0.22;
+  const headVolCm3 =
+    (metrics.totalLengthMm * metrics.avgWidthMm * metrics.avgThicknessMm * fillFactor) / 1000;
+  const mountMass = arrow.mountType === 'socket' ? 3.0 : 0.6;
+  const headMassGrams = Number(Math.max(8, Math.min(34, headVolCm3 * 7.85 + mountMass)).toFixed(1));
+
+  const shaftMass = shaftSpec.massAt760MmGrams * (arrow.shaftLengthMm / 760);
+  const fletchAndNockMass = fletchSpec.massPerVaneGrams * arrow.fletchingCount + 1.0;
+  const totalWeightGrams = Number((headMassGrams + shaftMass + fletchAndNockMass).toFixed(1));
+
+  const totalArrowLengthMm = arrow.shaftLengthMm + metrics.totalLengthMm;
+  const xFletch = 65;
+  const xShaft = arrow.shaftLengthMm * shaftSpec.comFactor;
+  const xHead = arrow.shaftLengthMm + metrics.totalLengthMm * 0.36;
+
+  const com =
+    (fletchAndNockMass * xFletch + shaftMass * xShaft + headMassGrams * xHead) /
+    Math.max(1, totalWeightGrams);
+  const focPercent = Number(
+    (((com - totalArrowLengthMm / 2) / Math.max(1, totalArrowLengthMm)) * 100).toFixed(1)
+  );
+
+  // Aerodynamic flight stability (0..100)
+  let stability = 62;
+  if (state.metallurgy.archetypeId === 'broadhead_arrow') {
+    if (arrow.fletchingStyle === 'helical') stability += 18;
+    else if (arrow.fletchingStyle === 'offset') stability += 10;
+    else stability -= 12;
+
+    if (arrow.fletchingCount === 4) stability += 6;
+    if (arrow.fletchingMaterial === 'turkey') stability += 4;
+    if (arrow.fletchingMaterial === 'flu_flu') stability -= 6;
+  } else {
+    // Bodkin war arrow favors lower drag with offset/straight spin
+    if (arrow.fletchingStyle === 'offset') stability += 16;
+    else if (arrow.fletchingStyle === 'straight') stability += 12;
+    else stability += 10;
+
+    if (arrow.fletchingCount === 4) stability += 2;
+    if (arrow.fletchingMaterial === 'flu_flu') stability -= 18;
+  }
+
+  const idealFoc = arch.idealFocPct ?? { min: 10, max: 15 };
+  if (focPercent >= idealFoc.min && focPercent <= idealFoc.max) {
+    stability += 14;
+  } else {
+    const distFromRange =
+      focPercent < idealFoc.min ? idealFoc.min - focPercent : focPercent - idealFoc.max;
+    stability -= distFromRange * 5.5;
+  }
+
+  if (headMassGrams > 19 && shaftSpec.spineStiffness < 84) {
+    stability -= 6;
+  }
+
+  const flightStability = Math.max(15, Math.min(100, Math.round(stability)));
+  return { headMassGrams, totalWeightGrams, focPercent, flightStability };
+}
+
+/**
  * Computes the comprehensive Metallurgical & Craftsmanship Report Card from all 9 stages.
  */
 export function computeCraftReport(state: CraftState): CraftReport {
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
   const composite = computeCompositeAlloy(state.metallurgy);
   const metrics = computeBilletMetrics(state.segments, state.metallurgy);
   const ht = state.heatTreat;
@@ -89,13 +178,17 @@ export function computeCraftReport(state: CraftState): CraftReport {
     )
   );
 
+  const baseFlex = isArrow
+    ? composite.flexibility * 0.45 + SHAFT_MATERIALS[state.arrow.shaftMaterial].spineStiffness * 0.55
+    : composite.flexibility;
+  const flexHrcThreshold = isArrow ? arch.idealHrc.max : 58;
   const flexibility = Math.max(
     5,
     Math.min(
       100,
       Math.round(
-        composite.flexibility * (ht.tempered ? 1.0 : 0.6) * grainFactor -
-          Math.max(0, (hrc - 58) * 3.5) -
+        baseFlex * (ht.tempered ? 1.0 : 0.6) * grainFactor -
+          Math.max(0, (hrc - flexHrcThreshold) * 3.5) -
           crackPenalty * 0.5
       )
     )
@@ -125,12 +218,24 @@ export function computeCraftReport(state: CraftState): CraftReport {
   // 5. Edge Keenness (Stage 7)
   const edgeKeenness = Math.round(state.sharpening.edgeKeenness);
 
-  // 6. Balance & Ergonomics (Stage 8)
-  const pobDiff = Math.abs(state.handle.balancePointMm - arch.idealBalanceMm);
-  const pobScore = Math.max(30, 100 - pobDiff * 0.65);
-  const balanceScore = Math.round(pobScore * 0.55 + state.handle.fitQuality * 0.45);
+  // 6. Balance & Ergonomics (Stage 8 — Handle PoB vs Arrow FOC & Flight)
+  let balanceScore: number;
+  if (isArrow) {
+    const idealFoc = arch.idealFocPct ?? { min: 10, max: 15 };
+    const foc = state.arrow.focPercent;
+    const focDiff = foc < idealFoc.min ? idealFoc.min - foc : foc > idealFoc.max ? foc - idealFoc.max : 0;
+    const focScore = Math.max(25, 100 - focDiff * 7);
+    balanceScore = Math.round(
+      focScore * 0.4 + state.arrow.flightStability * 0.35 + state.arrow.fitQuality * 0.25
+    );
+  } else {
+    const pobDiff = Math.abs(state.handle.balancePointMm - arch.idealBalanceMm);
+    const pobScore = Math.max(30, 100 - pobDiff * 0.65);
+    balanceScore = Math.round(pobScore * 0.55 + state.handle.fitQuality * 0.45);
+  }
 
   // 7. Aesthetics / Finish (Stages 5, 8, 9)
+  const stage8FitQuality = isArrow ? state.arrow.fitQuality : state.handle.fitQuality;
   const polishBase =
     state.polish.finishLevel === 'mirror' ? 96 : state.polish.finishLevel === 'satin' ? 84 : 58;
   const etchBonus =
@@ -147,7 +252,7 @@ export function computeCraftReport(state: CraftState): CraftReport {
       Math.round(
         polishBase * 0.55 +
           state.shaping.profileAccuracy * 0.3 +
-          state.handle.fitQuality * 0.15 +
+          stage8FitQuality * 0.15 +
           etchBonus -
           pittingPenalty
       )
@@ -204,7 +309,7 @@ export function computeCraftReport(state: CraftState): CraftReport {
     });
   } else if (hrc < arch.idealHrc.min) {
     diagnostics.push({
-      label: 'Under-Hardened Blade',
+      label: isArrow ? 'Under-Hardened Point' : 'Under-Hardened Blade',
       status: 'issue',
       detail: `${hrc} HRC is softer than ideal (${arch.idealHrc.min}–${arch.idealHrc.max} HRC). Check alloy carbon, quench temp, or medium.`,
     });
@@ -213,6 +318,22 @@ export function computeCraftReport(state: CraftState): CraftReport {
       label: 'Over-Hard / Brittle',
       status: 'issue',
       detail: `${hrc} HRC exceeds ideal toughness range; temper higher to avoid chipping or snapping.`,
+    });
+  }
+
+  if (isArrow) {
+    const idealFoc = arch.idealFocPct ?? { min: 10, max: 15 };
+    const inFoc = state.arrow.focPercent >= idealFoc.min && state.arrow.focPercent <= idealFoc.max;
+    const shaftName = SHAFT_MATERIALS[state.arrow.shaftMaterial].name;
+    diagnostics.push({
+      label: 'FOC Balance & Fletching',
+      status:
+        inFoc && state.arrow.flightStability >= 80
+          ? 'great'
+          : state.arrow.flightStability >= 62
+            ? 'ok'
+            : 'issue',
+      detail: `${state.arrow.focPercent}% FOC on ${shaftName} with ${state.arrow.fletchingCount}x ${state.arrow.fletchingStyle} fletching (Flight Stability ${state.arrow.flightStability}/100; ideal FOC ${idealFoc.min}–${idealFoc.max}%).`,
     });
   }
 
@@ -229,13 +350,13 @@ export function computeCraftReport(state: CraftState): CraftReport {
 
   if (edgeKeenness >= 85) {
     diagnostics.push({
-      label: 'Edge Geometry',
+      label: isArrow ? 'Point / Edge Geometry' : 'Edge Geometry',
       status: 'great',
       detail: `Razor apex (${edgeKeenness}/100) with clean burr removal.`,
     });
   } else {
     diagnostics.push({
-      label: 'Edge Sharpening',
+      label: isArrow ? 'Point Honing' : 'Edge Sharpening',
       status: edgeKeenness >= 65 ? 'ok' : 'issue',
       detail: `Edge keenness (${edgeKeenness}/100) could be improved with finer whetstones and steadier angle.`,
     });
@@ -276,6 +397,48 @@ export function evaluateProofTests(
   state: CraftState,
   report: CraftReport
 ): Pick<ProofTestResults, 'flexPassed' | 'flexNote' | 'cutScore' | 'cutNote' | 'impactPassed' | 'impactNote'> {
+  if (isArrowArchetype(state.metallurgy.archetypeId)) {
+    const flexPassed =
+      report.flexibility >= 45 &&
+      report.toughness >= 50 &&
+      !state.heatTreat.cracked &&
+      state.arrow.fitQuality >= 60;
+    const flexNote = flexPassed
+      ? `Arrow shaft and neck recovered cleanly through archer's paradox launch flex (${state.arrow.focPercent}% FOC).`
+      : state.arrow.fitQuality < 60
+        ? 'Loose pitch/sinew joint shifted during launch spine flex!'
+        : 'Excessive brittleness or heat-treat stress risked snapping behind the socket.';
+
+    const cutScore = Math.round(
+      report.balanceScore * 0.45 + report.edgeKeenness * 0.35 + report.edgeRetention * 0.2
+    );
+    const cutNote =
+      cutScore >= 85
+        ? `Laser-flat trajectory with tight grouping and deep penetration (${state.arrow.fletchingStyle} spin stabilized).`
+        : cutScore >= 65
+          ? 'Steady flight with moderate penetration; tuning FOC or helical fletching will tighten groups.'
+          : 'Arrow fishtailed in flight and lost velocity before target impact.';
+
+    const impactPassed =
+      report.toughness >= 56 && report.weldIntegrity >= 68 && state.arrow.fitQuality >= 65;
+    const impactNote = impactPassed
+      ? 'Point punched cleanly into hardwood/iron target with zero tip roll, zero delamination, and rock-solid binding!'
+      : report.weldIntegrity < 68
+        ? 'Impact shock exposed a weak forge-weld seam at the point!'
+        : state.arrow.fitQuality < 65
+          ? 'Fletching binding or head socket loosened on target impact.'
+          : 'Point tip chipped or bent under heavy armor/hardwood impact.';
+
+    return {
+      flexPassed,
+      flexNote,
+      cutScore,
+      cutNote,
+      impactPassed,
+      impactNote,
+    };
+  }
+
   const flexPassed = report.flexibility >= 52 && report.toughness >= 50 && !state.heatTreat.cracked;
   const flexNote = flexPassed
     ? `Blade flexed cleanly and returned true without taking a permanent set (${report.flexibility}/100 flex).`

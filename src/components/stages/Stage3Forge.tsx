@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Flame, Magnet, Sparkles, Thermometer } from 'lucide-react';
+import { ArrowRight, Flame, Magnet, Pause, Play, Sparkles, Thermometer } from 'lucide-react';
 import { computeCompositeAlloy } from '../../engine/alloys';
 import { computeBilletMetrics } from '../../engine/forging';
 import { useCraft } from '../../engine/store';
@@ -34,6 +34,7 @@ export const Stage3Forge: React.FC = () => {
   useEffect(() => {
     const interval = window.setInterval(() => {
       const cur = stateRef.current;
+      if (cur.isPaused) return;
       const res = stepForgeThermal(
         cur.segments,
         cur.billetForgeX,
@@ -142,7 +143,7 @@ export const Stage3Forge: React.FC = () => {
 
       // Burner jet flame from top center-right
       const burnerX = fx + fw * 0.56;
-      const flicker = Math.sin(performance.now() * 0.02) * 6;
+      const flicker = cur.isPaused ? 0 : Math.sin(performance.now() * 0.02) * 6;
       const flameGrad = ctx.createLinearGradient(burnerX, fy, burnerX, fy + 85 + cur.forgeAirflow * 0.7);
       flameGrad.addColorStop(0, 'rgba(130, 195, 255, 0.85)');
       flameGrad.addColorStop(0.35, 'rgba(255, 210, 90, 0.65)');
@@ -198,7 +199,7 @@ export const Stage3Forge: React.FC = () => {
         ctx.shadowBlur = 0;
 
         // Burning sparks if over 1275°C
-        if (seg.temperatureC > BURN_TEMP_C) {
+        if (!cur.isPaused && seg.temperatureC > BURN_TEMP_C) {
           ctx.fillStyle = '#ffffff';
           for (let sp = 0; sp < 2; sp++) {
             const ox = sx + Math.random() * segW;
@@ -221,6 +222,24 @@ export const Stage3Forge: React.FC = () => {
         ctx.fillText(`FLUX COATED (${cur.fluxAppliedCount}x)`, startPx + 4, centerY - 30);
       }
 
+      // Live hovered segment tooltip on canvas
+      if (hoveredSeg !== null && cur.segments[hoveredSeg]) {
+        const seg = cur.segments[hoveredSeg];
+        const label = cur.showPyrometer
+          ? `Seg #${hoveredSeg + 1}: ${Math.round(seg.temperatureC)}°C`
+          : `Seg #${hoveredSeg + 1}: ${getHeatColorName(seg.temperatureC)}`;
+        const tx = Math.min(W - 190, Math.max(12, startPx + hoveredSeg * segW - 24));
+        const ty = centerY + 38;
+        ctx.fillStyle = 'rgba(18, 15, 13, 0.9)';
+        ctx.fillRect(tx, ty, 176, 22);
+        ctx.strokeStyle = 'rgba(255, 220, 150, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx, ty, 176, 22);
+        ctx.fillStyle = '#f5e6cc';
+        ctx.font = '11px "JetBrains Mono", monospace';
+        ctx.fillText(label, tx + 8, ty + 15);
+      }
+
       raf = requestAnimationFrame(draw);
     };
 
@@ -236,12 +255,12 @@ export const Stage3Forge: React.FC = () => {
     const fx = 180;
     const fw = 440;
 
-    if (isDragging && state.handleAttached) {
+    if (isDragging && state.handleAttached && !state.isPaused) {
       const nextX = Math.max(0.05, Math.min(1, (x - fx + 80) / fw));
       dispatch({ type: 'UPDATE_FORGE_STATE', patch: { billetForgeX: Number(nextX.toFixed(2)) } });
     }
 
-    // Hover segment calculation
+    // Hover segment calculation stays active even while paused for inspection
     const billetSpanPx = fw * 0.52;
     const startPx = fx + (state.billetForgeX * 0.85 - 0.3) * fw;
     const segIdx = Math.floor(((x - startPx) / billetSpanPx) * state.segments.length);
@@ -264,6 +283,10 @@ export const Stage3Forge: React.FC = () => {
   };
 
   const handleApplyFlux = () => {
+    if (state.isPaused) {
+      setStatusMsg('Forge is paused — resume before sprinkling borax flux.');
+      return;
+    }
     if (!state.metallurgy.useBoraxFlux) {
       setStatusMsg('You did not select Borax Flux in Stage 1!');
       return;
@@ -294,6 +317,21 @@ export const Stage3Forge: React.FC = () => {
           </p>
         </div>
         <div className="stack-row">
+          <button
+            id="btn-stage3-pause"
+            className={`btn ${state.isPaused ? 'btn-primary' : 'btn-brass'}`}
+            onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+          >
+            {state.isPaused ? (
+              <>
+                <Play size={15} /> Resume Forge
+              </>
+            ) : (
+              <>
+                <Pause size={15} /> Pause Forge
+              </>
+            )}
+          </button>
           {!state.handleAttached && (
             <button
               className="btn btn-danger"
@@ -328,9 +366,9 @@ export const Stage3Forge: React.FC = () => {
               id="canvas-forge"
               width={660}
               height={320}
-              style={{ cursor: magnetActive ? 'pointer' : 'ew-resize' }}
+              style={{ cursor: magnetActive ? 'pointer' : state.isPaused ? 'default' : 'ew-resize' }}
               onPointerDown={(e) => {
-                if (!magnetActive) {
+                if (!magnetActive && !state.isPaused) {
                   draggingRef.current = true;
                   updatePointerPos(e, true);
                 }
@@ -345,6 +383,19 @@ export const Stage3Forge: React.FC = () => {
               }}
               onClick={handleCanvasClick}
             />
+            {state.isPaused && (
+              <div className="canvas-pause-overlay">
+                <div className="canvas-pause-pill">
+                  <span>FORGE PAUSED · HOVER TO INSPECT TEMP</span>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => dispatch({ type: 'SET_PAUSED', paused: false })}
+                  >
+                    <Play size={12} /> Resume
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="control-group" style={{ marginTop: '0.85rem' }}>
@@ -358,7 +409,7 @@ export const Stage3Forge: React.FC = () => {
               min={0.05}
               max={1}
               step={0.01}
-              disabled={!state.handleAttached}
+              disabled={!state.handleAttached || state.isPaused}
               value={state.billetForgeX}
               onChange={(e) =>
                 dispatch({
@@ -390,6 +441,7 @@ export const Stage3Forge: React.FC = () => {
               type="range"
               min={10}
               max={100}
+              disabled={state.isPaused}
               value={state.forgeAirflow}
               onChange={(e) =>
                 dispatch({

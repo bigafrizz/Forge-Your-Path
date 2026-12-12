@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Flame, Magnet, ShieldCheck, Thermometer, Waves } from 'lucide-react';
-import { ARCHETYPES, computeCompositeAlloy } from '../../engine/alloys';
+import { ArrowRight, Flame, Magnet, Pause, Play, ShieldCheck, Thermometer, Waves } from 'lucide-react';
+import { ARCHETYPES, computeCompositeAlloy, isArrowArchetype } from '../../engine/alloys';
 import { evaluateQuench, evaluateTemper } from '../../engine/heatTreat';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
@@ -11,31 +11,35 @@ export const Stage6Hardening: React.FC = () => {
   const { state, dispatch } = useCraft();
   const ht = state.heatTreat;
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
+  const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
+  const itemLabel = isArrow ? 'arrowhead' : 'blade';
   const composite = computeCompositeAlloy(state.metallurgy);
 
   const [heating, setHeating] = useState(false);
   const [bladeTempC, setBladeTempC] = useState(25);
   const [quenchFeedback, setQuenchFeedback] = useState(
-    'Optional: paint refractory clay on the spine for a differential hamon, normalize grain, then heat to critical temperature and quench.'
+    isArrow
+      ? 'Optional: coat the socket/neck with clay to keep it tough while hardening the point, normalize grain, then heat to critical temperature and quench.'
+      : 'Optional: paint refractory clay on the spine for a differential hamon, normalize grain, then heat to critical temperature and quench.'
   );
 
-  // Smooth critical-temp reheat furnace
+  // Smooth critical-temp reheat furnace (frozen while paused)
   useEffect(() => {
-    if (!heating || ht.quenched) return;
+    if (!heating || ht.quenched || state.isPaused) return;
     const t = window.setInterval(() => {
       setBladeTempC((prev) => Math.min(980, prev + 16));
     }, 120);
     return () => window.clearInterval(t);
-  }, [heating, ht.quenched]);
+  }, [heating, ht.quenched, state.isPaused]);
 
-  // Cool slowly when burner is off
+  // Cool slowly when burner is off (frozen while paused)
   useEffect(() => {
-    if (heating || ht.quenched || bladeTempC <= 26) return;
+    if (heating || ht.quenched || state.isPaused || bladeTempC <= 26) return;
     const t = window.setInterval(() => {
       setBladeTempC((prev) => Math.max(25, prev - 9));
     }, 200);
     return () => window.clearInterval(t);
-  }, [heating, ht.quenched, bladeTempC]);
+  }, [heating, ht.quenched, state.isPaused, bladeTempC]);
 
   const handleNormalize = () => {
     setHeating(false);
@@ -142,18 +146,35 @@ export const Stage6Hardening: React.FC = () => {
         <div>
           <h2 className="stage-heading">Stage 6 — Reheat, Hardening &amp; Tempering</h2>
           <p className="stage-desc">
-            Bring the blade evenly to critical austenitizing heat (~{composite.criticalTempC}°C), plunge into the right
+            Bring the {itemLabel} evenly to critical austenitizing heat (~{composite.criticalTempC}°C), plunge into the right
             quench medium to lock in martensite, then temper in the oven to balance HRC ({arch.idealHrc.min}–{arch.idealHrc.max}) and toughness.
           </p>
         </div>
-        <button
-          id="btn-stage6-next"
-          className="btn btn-primary"
-          disabled={!readyForNext}
-          onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 7 })}
-        >
-          Proceed to Sharpening <ArrowRight size={16} />
-        </button>
+        <div className="stack-row">
+          <button
+            id="btn-stage6-pause"
+            className={`btn ${state.isPaused ? 'btn-primary' : 'btn-brass'}`}
+            onClick={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+          >
+            {state.isPaused ? (
+              <>
+                <Play size={15} /> Resume Furnace
+              </>
+            ) : (
+              <>
+                <Pause size={15} /> Pause Furnace
+              </>
+            )}
+          </button>
+          <button
+            id="btn-stage6-next"
+            className="btn btn-primary"
+            disabled={!readyForNext}
+            onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 7 })}
+          >
+            Proceed to Sharpening <ArrowRight size={16} />
+          </button>
+        </div>
       </div>
 
       <div className="workbench-grid">
@@ -233,9 +254,10 @@ export const Stage6Hardening: React.FC = () => {
                   <button
                     id="btn-heat-toggle"
                     className={`btn ${heating ? 'btn-danger' : 'btn-primary'}`}
+                    disabled={state.isPaused}
                     onClick={() => setHeating((h) => !h)}
                   >
-                    <Flame size={15} /> {heating ? 'Hold / Stop Heating' : 'Heat Blade in Furnace'}
+                    <Flame size={15} /> {heating ? 'Hold / Stop Heating' : `Heat ${isArrow ? 'Arrowhead' : 'Blade'} in Furnace`}
                   </button>
                   <button
                     id="btn-ht-magnet"
@@ -253,7 +275,7 @@ export const Stage6Hardening: React.FC = () => {
                   <button
                     id="btn-quench-plunge"
                     className="btn btn-brass"
-                    disabled={bladeTempC < 500}
+                    disabled={state.isPaused || bladeTempC < 500}
                     onClick={handleQuench}
                   >
                     <Waves size={15} /> Plunge into {ht.quenchMedium.toUpperCase()}
@@ -266,7 +288,7 @@ export const Stage6Hardening: React.FC = () => {
           {/* Warp / Crack Recovery Actions */}
           {ht.quenched && ht.warped && !ht.warpRepaired && (
             <div className="status-banner danger" style={{ marginBottom: '0.75rem' }}>
-              <strong>Quench Warp Detected:</strong> Straighten the blade carefully in a 3-point vise shim before tempering.
+              <strong>Quench Warp Detected:</strong> Straighten the {itemLabel} carefully in a 3-point vise shim before tempering.
               <div style={{ marginTop: '0.5rem' }}>
                 <button
                   id="btn-repair-warp"
@@ -290,10 +312,10 @@ export const Stage6Hardening: React.FC = () => {
                   className="btn btn-sm btn-brass"
                   onClick={() => {
                     dispatch({ type: 'UPDATE_HEAT_TREAT', patch: { crackSalvaged: true } });
-                    setQuenchFeedback('Salvaged blade past the hairline crack. Proceed to tempering.');
+                    setQuenchFeedback(`Salvaged ${itemLabel} past the hairline crack. Proceed to tempering.`);
                   }}
                 >
-                  Salvage Blade (Penalty)
+                  Salvage {isArrow ? 'Point' : 'Blade'} (Penalty)
                 </button>
                 <button
                   className="btn btn-sm btn-danger"
@@ -332,9 +354,13 @@ export const Stage6Hardening: React.FC = () => {
               }
             />
             <div>
-              <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>Refractory Clay Spine Coat (Hamon)</div>
+              <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>
+                {isArrow ? 'Refractory Clay Socket Coat (Differential)' : 'Refractory Clay Spine Coat (Hamon)'}
+              </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                Insulates spine during quench for differential hardness &amp; active hamon line (+toughness).
+                {isArrow
+                  ? 'Insulates socket/neck during quench so the base stays tough while the point stays razor hard (+toughness).'
+                  : 'Insulates spine during quench for differential hardness & active hamon line (+toughness).'}
               </div>
             </div>
           </label>

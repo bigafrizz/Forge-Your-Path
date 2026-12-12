@@ -2,10 +2,12 @@ import type {
   AlloyId,
   AlloySpec,
   BilletConstruction,
+  FletchingMaterialId,
   GuardMaterialId,
   HandleMaterialId,
   MetallurgicalHint,
   MetallurgyConfig,
+  ShaftMaterialId,
   WeaponArchetype,
   WeaponArchetypeId,
 } from './types';
@@ -172,6 +174,7 @@ export const ALLOY_LIST: AlloySpec[] = Object.values(ALLOYS);
 export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
   chef_knife: {
     id: 'chef_knife',
+    weaponClass: 'blade',
     name: 'Camp / Chef Knife',
     category: 'Utility Blade',
     description: 'Thin, laser-keen slicing geometry demanding high edge retention and fine grain.',
@@ -202,6 +205,7 @@ export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
   },
   dagger: {
     id: 'dagger',
+    weaponClass: 'blade',
     name: 'Stiletto Dagger',
     category: 'Thrusting Blade',
     description: 'Symmetrical double-edged blade needing rigidity, crisp central ridge, and high hardness.',
@@ -232,6 +236,7 @@ export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
   },
   shortsword: {
     id: 'shortsword',
+    weaponClass: 'blade',
     name: 'Gladius Shortsword',
     category: 'One-Handed Sword',
     description: 'Compact war blade balancing keen cut performance with reliable impact toughness.',
@@ -262,6 +267,7 @@ export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
   },
   longsword: {
     id: 'longsword',
+    weaponClass: 'blade',
     name: 'Bastard Longsword',
     category: 'Two-Handed Sword',
     description: 'Long, tapered blade that must flex elastically under heavy parries without snapping.',
@@ -292,6 +298,7 @@ export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
   },
   hatchet: {
     id: 'hatchet',
+    weaponClass: 'blade',
     name: 'Bearded Hatchet / Cleaver',
     category: 'Heavy Chopper',
     description: 'Thick-spined chopping head built to absorb massive shock without chipping the edge.',
@@ -320,9 +327,81 @@ export const ARCHETYPES: Record<WeaponArchetypeId, WeaponArchetype> = {
       [1, 0.1],
     ],
   },
+  broadhead_arrow: {
+    id: 'broadhead_arrow',
+    weaponClass: 'arrow',
+    name: 'Broadhead Arrow',
+    category: 'Hunting / War Arrow',
+    description:
+      'Wide, razor-edged cutting arrowhead paired with a balanced shaft and high-spin fletching for flat flight and deep cuts.',
+    targetLengthMm: { min: 75, ideal: 95, max: 118 },
+    targetWidthMm: { min: 24, ideal: 32, max: 40 },
+    targetThicknessMm: { min: 2.8, ideal: 3.6, max: 4.8 },
+    idealHrc: { min: 59, max: 62 },
+    idealBevelAngleDeg: { min: 15, max: 19 },
+    weights: { hardness: 0.22, toughness: 0.18, edgeRetention: 0.25, flexibility: 0.05, balance: 0.3 },
+    idealBalanceMm: 13,
+    idealFocPct: { min: 11, max: 16 },
+    recommendedBevel: 'flat',
+    silhouetteTop: [
+      [0, -0.1],
+      [0.3, -0.1],
+      [0.34, -0.16],
+      [0.44, -0.48],
+      [0.68, -0.3],
+      [0.88, -0.12],
+      [1, 0],
+    ],
+    silhouetteBottom: [
+      [0, 0.1],
+      [0.3, 0.1],
+      [0.34, 0.16],
+      [0.44, 0.48],
+      [0.68, 0.3],
+      [0.88, 0.12],
+      [1, 0],
+    ],
+  },
+  bodkin_arrow: {
+    id: 'bodkin_arrow',
+    weaponClass: 'arrow',
+    name: 'Bodkin War Arrow',
+    category: 'Armor-Piercing Arrow',
+    description:
+      'Narrow quadrangular needle point forged to punch through mail and plate without bending or snapping.',
+    targetLengthMm: { min: 85, ideal: 108, max: 130 },
+    targetWidthMm: { min: 14, ideal: 18, max: 24 },
+    targetThicknessMm: { min: 3.6, ideal: 4.6, max: 6.0 },
+    idealHrc: { min: 57, max: 61 },
+    idealBevelAngleDeg: { min: 24, max: 28 },
+    weights: { hardness: 0.28, toughness: 0.28, edgeRetention: 0.12, flexibility: 0.04, balance: 0.28 },
+    idealBalanceMm: 10,
+    idealFocPct: { min: 8, max: 13 },
+    recommendedBevel: 'convex',
+    silhouetteTop: [
+      [0, -0.14],
+      [0.32, -0.12],
+      [0.42, -0.28],
+      [0.62, -0.2],
+      [0.85, -0.09],
+      [1, 0],
+    ],
+    silhouetteBottom: [
+      [0, 0.14],
+      [0.32, 0.12],
+      [0.42, 0.28],
+      [0.62, 0.2],
+      [0.85, 0.09],
+      [1, 0],
+    ],
+  },
 };
 
 export const ARCHETYPE_LIST: WeaponArchetype[] = Object.values(ARCHETYPES);
+
+export function isArrowArchetype(id: WeaponArchetypeId): boolean {
+  return ARCHETYPES[id].weaponClass === 'arrow';
+}
 
 export interface GuardMaterialSpec {
   id: GuardMaterialId;
@@ -355,6 +434,119 @@ export const HANDLE_MATERIALS: Record<HandleMaterialId, HandleMaterialSpec> = {
   micarta: { id: 'micarta', name: 'Canvas Micarta', massGrams: 125, gripScore: 96, colorHex: '#4f5547', grainHex: '#393e33' },
   g10: { id: 'g10', name: 'Textured G10', massGrams: 140, gripScore: 94, colorHex: '#2d3740', grainHex: '#1f262d' },
   antler: { id: 'antler', name: 'Stag Antler', massGrams: 130, gripScore: 90, colorHex: '#c8bea8', grainHex: '#8c806a' },
+};
+
+export interface ShaftMaterialSpec {
+  id: ShaftMaterialId;
+  name: string;
+  massAt760MmGrams: number;
+  spineStiffness: number;
+  comFactor: number;
+  colorHex: string;
+  grainHex: string;
+  summary: string;
+}
+
+export const SHAFT_MATERIALS: Record<ShaftMaterialId, ShaftMaterialSpec> = {
+  ash: {
+    id: 'ash',
+    name: 'European Ash',
+    massAt760MmGrams: 26,
+    spineStiffness: 92,
+    comFactor: 0.5,
+    colorHex: '#b59a72',
+    grainHex: '#8d724e',
+    summary: 'Heavy, stiff war-arrow wood',
+  },
+  cedar: {
+    id: 'cedar',
+    name: 'Port Orford Cedar',
+    massAt760MmGrams: 20,
+    spineStiffness: 82,
+    comFactor: 0.5,
+    colorHex: '#c48d59',
+    grainHex: '#9c6b3d',
+    summary: 'Classic balanced hunting shaft',
+  },
+  birch: {
+    id: 'birch',
+    name: 'Nordic Birch',
+    massAt760MmGrams: 23,
+    spineStiffness: 86,
+    comFactor: 0.5,
+    colorHex: '#d3c19e',
+    grainHex: '#ae9b79',
+    summary: 'Tough, impact-resistant timber',
+  },
+  bamboo: {
+    id: 'bamboo',
+    name: 'Tonkin Bamboo',
+    massAt760MmGrams: 19,
+    spineStiffness: 90,
+    comFactor: 0.52,
+    colorHex: '#b99c4d',
+    grainHex: '#876f2e',
+    summary: 'Naturally tapered, lively flex recovery',
+  },
+  carbon: {
+    id: 'carbon',
+    name: 'Woven Carbon',
+    massAt760MmGrams: 14,
+    spineStiffness: 96,
+    comFactor: 0.5,
+    colorHex: '#2f343a',
+    grainHex: '#1f2328',
+    summary: 'Ultra-light, drives high Front-of-Center',
+  },
+};
+
+export interface FletchingMaterialSpec {
+  id: FletchingMaterialId;
+  name: string;
+  massPerVaneGrams: number;
+  dragRating: number;
+  colorHex: string;
+  accentHex: string;
+  summary: string;
+}
+
+export const FLETCHING_MATERIALS: Record<FletchingMaterialId, FletchingMaterialSpec> = {
+  goose: {
+    id: 'goose',
+    name: 'Goose Feather',
+    massPerVaneGrams: 1.0,
+    dragRating: 65,
+    colorHex: '#e6e2d8',
+    accentHex: '#b8b1a3',
+    summary: 'Historic medieval standard',
+  },
+  turkey: {
+    id: 'turkey',
+    name: 'Barred Turkey',
+    massPerVaneGrams: 1.1,
+    dragRating: 75,
+    colorHex: '#8f5d38',
+    accentHex: '#3f2718',
+    summary: 'Stiff quill, steers heavy broadheads',
+  },
+  flu_flu: {
+    id: 'flu_flu',
+    name: 'Flu-Flu Plume',
+    massPerVaneGrams: 1.6,
+    dragRating: 98,
+    colorHex: '#b84232',
+    accentHex: '#e4b363',
+    summary: 'High drag for short-range shots',
+  },
+  vane: {
+    id: 'vane',
+    name: 'Polymer Vane',
+    massPerVaneGrams: 0.8,
+    dragRating: 48,
+    colorHex: '#3e8e7e',
+    accentHex: '#7bd3c2',
+    summary: 'Sleek, weatherproof, low drag',
+  },
 };
 
 export interface CompositeAlloyProfile {
@@ -497,6 +689,41 @@ export function generateMetallurgicalHints(config: MetallurgyConfig): Metallurgi
         title: 'Softer Edge Trade-off',
         detail:
           '5160 is ultra-tough, but 1095, W2, or O1 will hold a noticeably sharper edge on slicing blades.',
+      });
+    }
+  }
+
+  if (config.archetypeId === 'broadhead_arrow') {
+    if (composite.edgeRetention >= 76 && composite.maxHrc >= 62) {
+      hints.push({
+        severity: 'good',
+        title: 'Razor Cutting Broadhead Profile',
+        detail: `High carbon (${composite.effectiveCarbonPct}% C) supports acute cutting wings that slice cleanly through hide and bone.`,
+      });
+    } else if (config.coreAlloy === '5160') {
+      hints.push({
+        severity: 'tip',
+        title: 'Tough Broadhead, Softer Bevel',
+        detail:
+          '5160 resists bone impact, though 1095, W2, O1, or a 1095/15N20 Damascus blend takes a keener broadhead edge.',
+      });
+    }
+  }
+
+  if (config.archetypeId === 'bodkin_arrow') {
+    if (composite.toughness < 60) {
+      hints.push({
+        severity: 'warning',
+        title: 'Tip-Snapping Risk on Armor Impact',
+        detail:
+          'Needle-thin bodkin points concentrate massive energy on impact. Consider 1084, 5160, O1, or a 15N20 Damascus/San Mai blend so the tip punches mail without snapping.',
+      });
+    } else {
+      hints.push({
+        severity: 'good',
+        title: 'Armor-Piercing Toughness',
+        detail:
+          'Strong core toughness keeps the slender bodkin tip from bending or shattering against iron plate.',
       });
     }
   }

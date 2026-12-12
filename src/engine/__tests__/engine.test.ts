@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeCompositeAlloy, generateMetallurgicalHints } from '../alloys';
+import {
+  computeCompositeAlloy,
+  generateMetallurgicalHints,
+  isArrowArchetype,
+} from '../alloys';
 import {
   applyHammerStrike,
   applyPressCycle,
@@ -8,9 +12,13 @@ import {
   evaluateSpotWeld,
   foldBillet,
 } from '../forging';
-import { computeCraftReport, evaluateProofTests } from '../grading';
+import {
+  computeArrowPhysics,
+  computeCraftReport,
+  evaluateProofTests,
+} from '../grading';
 import { evaluateQuench, evaluateTemper } from '../heatTreat';
-import { createInitialCraftState } from '../store';
+import { craftReducer, createInitialCraftState } from '../store';
 import {
   getForgeZoneTemp,
   isMagnetic,
@@ -220,6 +228,165 @@ describe('Heat Treatment & Grading', () => {
     const report = computeCraftReport(state);
     expect(report.overallScore).toBeGreaterThanOrEqual(85);
     expect(['S+', 'S', 'A']).toContain(report.grade);
+
+    const tests = evaluateProofTests(state, report);
+    expect(tests.flexPassed).toBe(true);
+    expect(tests.impactPassed).toBe(true);
+    expect(tests.cutScore).toBeGreaterThan(80);
+  });
+});
+
+describe('Pause Controls', () => {
+  it('toggles and sets paused state and auto-unpauses on stage change or checkpoint retry', () => {
+    let state = createInitialCraftState();
+    expect(state.isPaused).toBe(false);
+
+    state = craftReducer(state, { type: 'TOGGLE_PAUSE' });
+    expect(state.isPaused).toBe(true);
+
+    state = craftReducer(state, { type: 'GO_TO_STAGE', stage: 3 });
+    expect(state.stage).toBe(3);
+    expect(state.isPaused).toBe(false);
+
+    state = craftReducer(state, { type: 'SET_PAUSED', paused: true });
+    expect(state.isPaused).toBe(true);
+
+    state = craftReducer(state, { type: 'RETRY_CURRENT_STAGE' });
+    expect(state.isPaused).toBe(false);
+  });
+});
+
+describe('Forged Arrows & FOC Balance Physics', () => {
+  it('identifies arrow archetypes and surfaces tailored broadhead/bodkin hints', () => {
+    expect(isArrowArchetype('broadhead_arrow')).toBe(true);
+    expect(isArrowArchetype('bodkin_arrow')).toBe(true);
+    expect(isArrowArchetype('longsword')).toBe(false);
+
+    const broadheadHints = generateMetallurgicalHints({
+      archetypeId: 'broadhead_arrow',
+      construction: 'mono',
+      coreAlloy: '1095',
+      secondaryAlloy: '15N20',
+      initialLayers: 1,
+      useBoraxFlux: false,
+      useAntiScale: false,
+    });
+    expect(broadheadHints.some((h) => h.severity === 'good' && h.title.includes('Broadhead'))).toBe(true);
+
+    const bodkinHints = generateMetallurgicalHints({
+      archetypeId: 'bodkin_arrow',
+      construction: 'mono',
+      coreAlloy: '1095',
+      secondaryAlloy: '15N20',
+      initialLayers: 1,
+      useBoraxFlux: false,
+      useAntiScale: false,
+    });
+    expect(bodkinHints.some((h) => h.severity === 'warning' && h.title.includes('Tip-Snapping'))).toBe(true);
+  });
+
+  it('reaches target dimensions via forging for both Broadhead and Bodkin mono-steel arrows', () => {
+    for (const archetypeId of ['broadhead_arrow', 'bodkin_arrow'] as const) {
+      const cfg: MetallurgyConfig = {
+        archetypeId,
+        construction: 'mono',
+        coreAlloy: '1084',
+        secondaryAlloy: '15N20',
+        initialLayers: 1,
+        useBoraxFlux: false,
+        useAntiScale: false,
+      };
+      let segs = createInitialSegments(cfg);
+      for (let round = 0; round < 6; round++) {
+        segs = segs.map((s) => ({ ...s, temperatureC: 1080 }));
+        for (let i = 1; i < segs.length; i += 2) {
+          segs = applyHammerStrike(segs, i, 'flat', 0.9, cfg, 0).segments;
+          segs = applyHammerStrike(segs, i, 'cross_peen', 0.9, cfg, 0).segments;
+        }
+      }
+      const metrics = computeBilletMetrics(segs, cfg);
+      expect(metrics.readyForShaping).toBe(true);
+    }
+  });
+
+  it('computes realistic FOC % and flight stability across shaft and fletching choices', () => {
+    let state = createInitialCraftState();
+    state = craftReducer(state, {
+      type: 'UPDATE_METALLURGY',
+      patch: { archetypeId: 'broadhead_arrow', construction: 'mono', coreAlloy: '1095' },
+    });
+
+    const cedarHelical = computeArrowPhysics(state, {
+      mountType: 'socket',
+      shaftMaterial: 'cedar',
+      shaftLengthMm: 760,
+      fletchingMaterial: 'turkey',
+      fletchingStyle: 'helical',
+      fletchingCount: 3,
+    });
+    expect(cedarHelical.focPercent).toBeGreaterThanOrEqual(11);
+    expect(cedarHelical.focPercent).toBeLessThanOrEqual(16);
+
+    const carbonHelical = computeArrowPhysics(state, {
+      mountType: 'socket',
+      shaftMaterial: 'carbon',
+      shaftLengthMm: 760,
+      fletchingMaterial: 'turkey',
+      fletchingStyle: 'helical',
+      fletchingCount: 3,
+    });
+    const ashHelical = computeArrowPhysics(state, {
+      mountType: 'socket',
+      shaftMaterial: 'ash',
+      shaftLengthMm: 760,
+      fletchingMaterial: 'turkey',
+      fletchingStyle: 'helical',
+      fletchingCount: 3,
+    });
+    expect(carbonHelical.focPercent).toBeGreaterThan(ashHelical.focPercent);
+
+    const cedarStraight = computeArrowPhysics(state, {
+      mountType: 'socket',
+      shaftMaterial: 'cedar',
+      shaftLengthMm: 760,
+      fletchingMaterial: 'turkey',
+      fletchingStyle: 'straight',
+      fletchingCount: 3,
+    });
+    expect(cedarHelical.flightStability).toBeGreaterThan(cedarStraight.flightStability);
+
+    // Grade & proof-test a finished Broadhead arrow
+    state = craftReducer(state, {
+      type: 'UPDATE_ARROW',
+      patch: {
+        mountType: 'socket',
+        shaftMaterial: 'cedar',
+        shaftLengthMm: 760,
+        fletchingMaterial: 'turkey',
+        fletchingStyle: 'helical',
+        fletchingCount: 3,
+        headMounted: true,
+        fletchingSeating: [100, 100, 100],
+        fitQuality: 100,
+      },
+    });
+    state.segments = state.segments.map((s) => ({ ...s, weldIntegrity: 1, grainHealth: 0.96 }));
+    state.shaping.profileAccuracy = 92;
+    state.heatTreat = {
+      ...state.heatTreat,
+      quenched: true,
+      tempered: true,
+      asQuenchedHrc: 64,
+      finalHrc: 60.5,
+      finalToughness: 78,
+      martensitePct: 96,
+    };
+    state.sharpening.edgeKeenness = 92;
+    state.polish.finishLevel = 'mirror';
+
+    const report = computeCraftReport(state);
+    expect(report.overallScore).toBeGreaterThanOrEqual(85);
+    expect(report.diagnostics.some((d) => d.label === 'FOC Balance & Fletching')).toBe(true);
 
     const tests = evaluateProofTests(state, report);
     expect(tests.flexPassed).toBe(true);

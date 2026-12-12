@@ -22,8 +22,16 @@ body,
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  user-select: none;
   background: radial-gradient(ellipse 80% 45% at 50% 0%, hsla(22, 40%, 16%, 0.45), transparent 70%),
     var(--bg-smithy);
+}
+
+input,
+textarea,
+.status-banner,
+.hint-detail {
+  user-select: text;
 }
 
 .smithy-header {
@@ -233,6 +241,46 @@ body,
   display: block;
   width: 100%;
   height: auto;
+}
+
+.pause-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 1.5rem;
+  background: linear-gradient(90deg, hsla(38, 80%, 42%, 0.2), hsla(22, 85%, 45%, 0.16));
+  border-bottom: 1px solid hsla(38, 70%, 56%, 0.4);
+  font-size: 0.82rem;
+  color: hsl(38, 85%, 82%);
+}
+
+.canvas-pause-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 10, 9, 0.16);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.canvas-pause-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(20, 17, 14, 0.92);
+  border: 1px solid hsla(38, 65%, 60%, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
 }
 
 /* Buttons */
