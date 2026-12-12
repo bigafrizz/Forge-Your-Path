@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
 import { ARCHETYPES, isArrowArchetype } from './alloys';
+import { createDesignFromArchetype } from './design';
 import { createInitialSegments, createInitialSpotWelds, SEGMENT_COUNT } from './forging';
 import { computeArrowPhysics, computeHandlePhysics } from './grading';
 import { smithyAudio } from './sound';
 import type {
   ArmoryEntry,
   ArrowAssemblyState,
+  BlueprintDesign,
   CraftState,
   FailureEvent,
   HandleState,
@@ -55,11 +57,12 @@ export function createInitialCraftState(): CraftState {
 
   const base: CraftState = {
     weaponName: 'Untitled Blade',
-    stage: 1,
-    highestStageReached: 1,
+    stage: 0,
+    highestStageReached: 0,
     isPaused: false,
     showPyrometer: true,
     soundEnabled: true,
+    design: createDesignFromArchetype(metallurgy.archetypeId),
     metallurgy,
     handleWelds: createInitialSpotWelds(),
     handleWeldStrength: 0,
@@ -173,6 +176,8 @@ export type CraftAction =
   | { type: 'SET_PAUSED'; paused: boolean }
   | { type: 'TOGGLE_PYROMETER' }
   | { type: 'TOGGLE_SOUND' }
+  | { type: 'UPDATE_DESIGN'; patch: Partial<BlueprintDesign> }
+  | { type: 'SET_DESIGN'; design: BlueprintDesign }
   | { type: 'UPDATE_METALLURGY'; patch: Partial<MetallurgyConfig> }
   | { type: 'GO_TO_STAGE'; stage: StageId; saveCheckpoint?: boolean }
   | { type: 'RETRY_CURRENT_STAGE' }
@@ -210,6 +215,17 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       return { ...state, soundEnabled: next };
     }
 
+    case 'UPDATE_DESIGN': {
+      const merged: BlueprintDesign = { ...state.design, ...action.patch };
+      if (action.patch.mirrorSymmetry === true) {
+        merged.bottomProfile = merged.topProfile.map((v) => Number((-v).toFixed(3)));
+      }
+      return { ...state, design: merged };
+    }
+
+    case 'SET_DESIGN':
+      return { ...state, design: action.design };
+
     case 'UPDATE_METALLURGY': {
       const nextMet: MetallurgyConfig = { ...state.metallurgy, ...action.patch };
       if (nextMet.construction === 'mono') {
@@ -222,6 +238,9 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       const nextSegments = createInitialSegments(nextMet);
       const arch = ARCHETYPES[nextMet.archetypeId];
       const nextIsArrow = isArrowArchetype(nextMet.archetypeId);
+      const archetypeChanged =
+        action.patch.archetypeId !== undefined &&
+        action.patch.archetypeId !== state.metallurgy.archetypeId;
 
       let nextWeaponName = state.weaponName;
       if (nextWeaponName === 'Untitled Blade' && nextIsArrow) {
@@ -245,6 +264,7 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       const draft: CraftState = {
         ...state,
         weaponName: nextWeaponName,
+        design: archetypeChanged ? createDesignFromArchetype(nextMet.archetypeId) : state.design,
         metallurgy: nextMet,
         segments: nextSegments,
         totalLayers: nextMet.initialLayers,
@@ -312,6 +332,7 @@ export function craftReducer(state: CraftState, action: CraftAction): CraftState
       return {
         ...restored,
         isPaused: false,
+        design: restored.design ?? createDesignFromArchetype(restored.metallurgy.archetypeId),
         arrow: restored.arrow ?? buildInitialArrowState(),
         checkpoints: state.checkpoints,
       };

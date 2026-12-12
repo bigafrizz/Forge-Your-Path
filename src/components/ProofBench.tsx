@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Award, CheckCircle2, Hammer, PlusCircle, Save, Scissors, ShieldAlert, Waves } from 'lucide-react';
 import { ARCHETYPES, getConstructionLabel, isArrowArchetype } from '../engine/alloys';
+import { designToSilhouette } from '../engine/design';
 import { computeCraftReport, evaluateProofTests } from '../engine/grading';
 import { smithyAudio } from '../engine/sound';
 import { useCraft } from '../engine/store';
@@ -31,6 +32,7 @@ export const ProofBench: React.FC<{ onOpenArmory: () => void }> = ({ onOpenArmor
       hamonVisibility: state.heatTreat.hamonVisibility,
       guardMaterial: state.handle.guardMaterial,
       handleMaterial: state.handle.handleMaterial,
+      customSilhouette: designToSilhouette(state.design),
       arrowSpec: isArrow
         ? {
             shaftMaterial: state.arrow.shaftMaterial,

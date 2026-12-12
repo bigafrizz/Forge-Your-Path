@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, FlaskConical, Play, Sparkles } from 'lucide-react';
 import {
   ALLOYS,
@@ -9,6 +9,7 @@ import {
   isArrowArchetype,
   SHAFT_MATERIALS,
 } from '../../engine/alloys';
+import { designToSilhouette, traceSilhouetteCanvasPath } from '../../engine/design';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 
@@ -19,7 +20,7 @@ export const Stage9Polish: React.FC = () => {
   const [etching, setEtching] = useState(false);
 
   const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
-  const isBroadhead = state.metallurgy.archetypeId === 'broadhead_arrow';
+  const customSil = useMemo(() => designToSilhouette(state.design), [state.design]);
 
   const [feedback, setFeedback] = useState(
     isArrow
@@ -137,35 +138,22 @@ export const Stage9Polish: React.FC = () => {
       ctx.fillRect(170, midY - 38, 14, 76);
     }
 
-    const traceSteelPath = () => {
-      ctx.beginPath();
-      if (isArrow) {
-        if (isBroadhead) {
-          ctx.moveTo(432, midY - 10);
-          ctx.lineTo(482, midY - 36);
-          ctx.lineTo(612, midY);
-          ctx.lineTo(482, midY + 36);
-          ctx.lineTo(432, midY + 10);
-        } else {
-          ctx.moveTo(432, midY - 11);
-          ctx.lineTo(488, midY - 16);
-          ctx.lineTo(616, midY);
-          ctx.lineTo(488, midY + 16);
-          ctx.lineTo(432, midY + 11);
-        }
-      } else {
-        ctx.moveTo(184, midY - 24);
-        ctx.lineTo(545, midY - 20);
-        ctx.lineTo(618, midY);
-        ctx.lineTo(545, midY + 22);
-        ctx.lineTo(184, midY + 24);
-      }
-      ctx.closePath();
-    };
-
     const steelLeft = isArrow ? 432 : 184;
     const steelWidth = isArrow ? 190 : 440;
     const steelHalfH = isArrow ? 38 : 28;
+
+    const traceSteelPath = () => {
+      traceSilhouetteCanvasPath(
+        ctx,
+        customSil.top,
+        customSil.bottom,
+        steelLeft,
+        midY - steelHalfH,
+        steelWidth,
+        steelHalfH * 2,
+        isArrow ? 0.24 : 0.2
+      );
+    };
 
     // Steel clipping path
     ctx.save();
@@ -250,12 +238,12 @@ export const Stage9Polish: React.FC = () => {
     traceSteelPath();
     ctx.stroke();
   }, [
+    customSil,
     fletchSpec.accentHex,
     fletchSpec.colorHex,
     guardSpec.colorHex,
     handleSpec.colorHex,
     isArrow,
-    isBroadhead,
     p,
     shaftSpec.colorHex,
     shaftSpec.grainHex,

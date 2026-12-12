@@ -5,6 +5,14 @@ import {
   isArrowArchetype,
 } from '../alloys';
 import {
+  applySketchStroke,
+  createDesignFromArchetype,
+  defaultSymmetryForArchetype,
+  designToSilhouette,
+  evaluateDesignMetrics,
+  smoothDesign,
+} from '../design';
+import {
   applyHammerStrike,
   applyPressCycle,
   computeBilletMetrics,
@@ -392,5 +400,74 @@ describe('Forged Arrows & FOC Balance Physics', () => {
     expect(tests.flexPassed).toBe(true);
     expect(tests.impactPassed).toBe(true);
     expect(tests.cutScore).toBeGreaterThan(80);
+  });
+});
+
+describe('Blueprint Design Sketching (Stage 1A)', () => {
+  it('sets sensible default symmetry per weapon archetype', () => {
+    expect(defaultSymmetryForArchetype('dagger')).toBe(true);
+    expect(defaultSymmetryForArchetype('broadhead_arrow')).toBe(true);
+    expect(defaultSymmetryForArchetype('chef_knife')).toBe(false);
+    expect(defaultSymmetryForArchetype('hatchet')).toBe(false);
+  });
+
+  it('applies sketch strokes with positive thickness clamping and mirror symmetry', () => {
+    let design = createDesignFromArchetype('dagger');
+    expect(design.isCustomized).toBe(false);
+
+    design = applySketchStroke(design, 0.4, -0.35, 0.7, -0.4);
+    expect(design.isCustomized).toBe(true);
+    for (let i = 0; i < design.topProfile.length - 1; i++) {
+      expect(design.bottomProfile[i] - design.topProfile[i]).toBeGreaterThanOrEqual(0.079);
+      expect(design.bottomProfile[i]).toBeCloseTo(-design.topProfile[i], 3);
+    }
+
+    // Extreme stroke pushing edge past spine stays strictly above minimum thickness
+    let asym = createDesignFromArchetype('chef_knife');
+    asym = applySketchStroke(asym, 0.5, 0.45, 0.5, -0.45);
+    asym = applySketchStroke(asym, 0.5, 0.0, 0.5, 0.02);
+    const midIdx = Math.round(0.5 * (asym.topProfile.length - 1));
+    expect(asym.bottomProfile[midIdx] - asym.topProfile[midIdx]).toBeGreaterThanOrEqual(0.079);
+  });
+
+  it('smooths harsh sketch jaggedness while preserving valid silhouettes and metrics', () => {
+    let design = createDesignFromArchetype('chef_knife');
+    design = applySketchStroke(design, 0.5, -0.48, 0.5, -0.48);
+    const spikedTop = design.topProfile[12];
+    const smoothed = smoothDesign(design);
+    expect(Math.abs(smoothed.topProfile[12])).toBeLessThan(Math.abs(spikedTop));
+
+    // Narrow tang shoulder near u = 0..0.16 triggers thin-neck warning
+    let narrowNeck = createDesignFromArchetype('dagger');
+    narrowNeck = applySketchStroke(narrowNeck, 0.02, -0.05, 0.14, -0.05);
+    const metrics = evaluateDesignMetrics(narrowNeck);
+    expect(metrics.neckWidthPct).toBeLessThan(16);
+    expect(metrics.feedback.some((f) => f.severity === 'warning')).toBe(true);
+
+    const sil = designToSilhouette(narrowNeck);
+    expect(sil.top).toHaveLength(25);
+    expect(sil.bottom).toHaveLength(25);
+    expect(sil.top[0][0]).toBe(0);
+    expect(sil.top[24][0]).toBe(1);
+  });
+
+  it('starts at Stage 1A (stage 0), unlocks 1B (stage 1), and resets custom design when switching archetype', () => {
+    let state = createInitialCraftState();
+    expect(state.stage).toBe(0);
+    expect(state.highestStageReached).toBe(0);
+    expect(state.design.archetypeId).toBe('shortsword');
+
+    const custom = applySketchStroke(state.design, 0.4, -0.42, 0.75, -0.42);
+    state = craftReducer(state, { type: 'SET_DESIGN', design: custom });
+    expect(state.design.isCustomized).toBe(true);
+
+    state = craftReducer(state, { type: 'GO_TO_STAGE', stage: 1 });
+    expect(state.stage).toBe(1);
+    expect(state.highestStageReached).toBe(1);
+
+    state = craftReducer(state, { type: 'UPDATE_METALLURGY', patch: { archetypeId: 'dagger' } });
+    expect(state.design.archetypeId).toBe('dagger');
+    expect(state.design.isCustomized).toBe(false);
+    expect(state.design.mirrorSymmetry).toBe(true);
   });
 });

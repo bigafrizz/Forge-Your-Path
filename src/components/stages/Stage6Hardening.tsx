@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Flame, Magnet, Pause, Play, ShieldCheck, Thermometer, Waves } from 'lucide-react';
 import { ARCHETYPES, computeCompositeAlloy, isArrowArchetype } from '../../engine/alloys';
+import { buildSilhouetteSvgPath, designToSilhouette } from '../../engine/design';
 import { evaluateQuench, evaluateTemper } from '../../engine/heatTreat';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
@@ -14,6 +15,8 @@ export const Stage6Hardening: React.FC = () => {
   const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
   const itemLabel = isArrow ? 'arrowhead' : 'blade';
   const composite = computeCompositeAlloy(state.metallurgy);
+  const sil = designToSilhouette(state.design);
+  const svgBladePath = buildSilhouetteSvgPath(sil.top, sil.bottom, 520, 84, 0);
 
   const [heating, setHeating] = useState(false);
   const [bladeTempC, setBladeTempC] = useState(25);
@@ -203,49 +206,75 @@ export const Stage6Hardening: React.FC = () => {
           >
             <div
               style={{
-                width: '86%',
-                height: 44,
-                borderRadius: '4px 60px 60px 4px',
-                background: glowRgb.css,
-                boxShadow:
-                  bladeTempC > 620
-                    ? `0 0 ${Math.min(36, (bladeTempC - 600) * 0.12)}px ${glowRgb.css}`
-                    : 'none',
-                position: 'relative',
-                overflow: 'hidden',
-                border: '1px solid rgba(255,255,255,0.2)',
+                width: '100%',
+                maxWidth: 540,
+                display: 'flex',
+                justifyContent: 'center',
                 transform: ht.warped && !ht.warpRepaired ? 'skewX(-12deg) rotate(-2deg)' : 'none',
                 transition: 'transform 250ms ease',
               }}
             >
-              {/* Refractory Clay Spine Coat */}
-              {ht.clayApplied && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: '8%',
-                    height: '46%',
-                    background: 'repeating-linear-gradient(115deg, #6d655c, #6d655c 10px, #5c544c 10px, #5c544c 20px)',
-                    borderBottom: '2px dashed rgba(255,245,220,0.45)',
-                    opacity: ht.quenched ? 0.25 : 0.88,
-                  }}
+              <svg
+                viewBox="0 0 540 96"
+                width={540}
+                height={96}
+                aria-label="Heat-treated blueprint silhouette preview"
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  overflow: 'visible',
+                  filter:
+                    bladeTempC > 620
+                      ? `drop-shadow(0 0 ${Math.min(20, (bladeTempC - 600) * 0.08)}px ${glowRgb.css})`
+                      : 'none',
+                }}
+              >
+                <defs>
+                  <clipPath id="stage6-blade-clip">
+                    <path d={svgBladePath} transform="translate(10, 6)" />
+                  </clipPath>
+                  <pattern
+                    id="stage6-clay-hatch"
+                    width="12"
+                    height="12"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(25)"
+                  >
+                    <rect width="6" height="12" fill="#6d655c" />
+                    <rect x="6" width="6" height="12" fill="#5c544c" />
+                  </pattern>
+                </defs>
+                <g clipPath="url(#stage6-blade-clip)">
+                  <path d={svgBladePath} transform="translate(10, 6)" fill={glowRgb.css} />
+                  {ht.clayApplied && (
+                    <rect
+                      x={10}
+                      y={6}
+                      width={475}
+                      height={42}
+                      fill="url(#stage6-clay-hatch)"
+                      opacity={ht.quenched ? 0.25 : 0.88}
+                    />
+                  )}
+                  {ht.cracked && (
+                    <line
+                      x1={310}
+                      y1={42}
+                      x2={326}
+                      y2={90}
+                      stroke="#110a08"
+                      strokeWidth={3.5}
+                    />
+                  )}
+                </g>
+                <path
+                  d={svgBladePath}
+                  transform="translate(10, 6)"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth={1.5}
                 />
-              )}
-              {ht.cracked && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: '58%',
-                    top: '40%',
-                    bottom: 0,
-                    width: 3,
-                    background: '#110a08',
-                    transform: 'rotate(18deg)',
-                  }}
-                />
-              )}
+              </svg>
             </div>
 
             <div className="stack-row">

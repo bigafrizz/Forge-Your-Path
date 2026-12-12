@@ -1,4 +1,5 @@
 export type StageId =
+  | 0 // Target Weapon Archetype & Blueprint Design Sketch
   | 1 // Alloys, Additives & Layering
   | 2 // Forge Handle Spot Welding
   | 3 // Forge Temperature, Timing & Placement
@@ -6,7 +7,7 @@ export type StageId =
   | 5 // Initial Shaping (Bandsaw & Belt/Disk Sander)
   | 6 // Reheat, Hardening & Tempering
   | 7 // Final Blade Sharpening
-  | 8 // Handle Design & Joining
+  | 8 // Handle Design & Joining / Arrow Shaft & Fletching
   | 9 // Final Polish & Etch
   | 10; // Proof-Testing Bench & Report Card
 
@@ -279,6 +280,16 @@ export interface CraftReport {
   diagnostics: Array<{ label: string; status: 'great' | 'ok' | 'issue'; detail: string }>;
 }
 
+export interface BlueprintDesign {
+  archetypeId: WeaponArchetypeId;
+  /** 25 evenly-spaced stations along u = 0..1; normalized Y in [-0.49, -0.03] (tip up to 0) */
+  topProfile: number[];
+  /** 25 evenly-spaced stations along u = 0..1; normalized Y in [0.03, 0.49] (tip down to 0) */
+  bottomProfile: number[];
+  mirrorSymmetry: boolean;
+  isCustomized: boolean;
+}
+
 export interface CraftState {
   weaponName: string;
   stage: StageId;
@@ -286,6 +297,7 @@ export interface CraftState {
   isPaused: boolean;
   showPyrometer: boolean;
   soundEnabled: boolean;
+  design: BlueprintDesign;
   metallurgy: MetallurgyConfig;
   /** Stage 2 */
   handleWelds: SpotWeldPoint[];
@@ -328,6 +340,10 @@ export interface ArmoryEntry {
   hamonVisibility: number;
   guardMaterial: GuardMaterialId;
   handleMaterial: HandleMaterialId;
+  customSilhouette?: {
+    top: Array<[number, number]>;
+    bottom: Array<[number, number]>;
+  };
   arrowSpec?: {
     shaftMaterial: ShaftMaterialId;
     fletchingMaterial: FletchingMaterialId;

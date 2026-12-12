@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Compass, Play, Sparkles } from 'lucide-react';
 import { ARCHETYPES, isArrowArchetype } from '../../engine/alloys';
+import { designToSilhouette, traceSilhouetteCanvasPath } from '../../engine/design';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 
@@ -20,7 +21,7 @@ export const Stage7Sharpening: React.FC = () => {
 
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
   const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
-  const isBroadhead = state.metallurgy.archetypeId === 'broadhead_arrow';
+  const customSil = useMemo(() => designToSilhouette(state.design), [state.design]);
   const sp = state.sharpening;
   const activeStone = GRITS.find((g) => g.grit === sp.currentGrit) ?? GRITS[0];
 
@@ -79,75 +80,22 @@ export const Stage7Sharpening: React.FC = () => {
     bladeGrad.addColorStop(1, '#8c959f');
     ctx.fillStyle = bladeGrad;
 
-    if (isArrow) {
-      if (isBroadhead) {
-        // Flared broadhead triangular wings
-        ctx.beginPath();
-        ctx.moveTo(-45, -8);
-        ctx.lineTo(-10, -28);
-        ctx.lineTo(78, 0);
-        ctx.lineTo(-10, 28);
-        ctx.lineTo(-45, 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+    traceSilhouetteCanvasPath(ctx, customSil.top, customSil.bottom, -110, -28, 235, 56, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
 
-        // Central ridge
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-        ctx.beginPath();
-        ctx.moveTo(-45, 0);
-        ctx.lineTo(76, 0);
-        ctx.stroke();
-      } else {
-        // Narrow faceted bodkin spike
-        ctx.beginPath();
-        ctx.moveTo(-48, -9);
-        ctx.lineTo(4, -14);
-        ctx.lineTo(86, 0);
-        ctx.lineTo(4, 14);
-        ctx.lineTo(-48, 9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-        ctx.beginPath();
-        ctx.moveTo(-46, 0);
-        ctx.lineTo(84, 0);
-        ctx.stroke();
-      }
-
-      // Socket / tang collar
-      ctx.fillStyle = '#3b3530';
-      ctx.fillRect(-92, -8, 47, 16);
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(-115, -14);
-      ctx.lineTo(95, -14);
-      ctx.lineTo(128, 0);
-      ctx.lineTo(95, 16);
-      ctx.lineTo(-115, 16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      // Tang stub
-      ctx.fillStyle = '#3b3530';
-      ctx.fillRect(-155, -7, 40, 14);
-    }
+    // Tang / socket collar stub
+    ctx.fillStyle = '#3b3530';
+    ctx.fillRect(-146, -7, 38, 14);
     ctx.restore();
 
     // Angle indicator arc
     ctx.fillStyle = '#e7c578';
     ctx.font = '12px "JetBrains Mono", monospace';
     ctx.fillText(`HOLD ANGLE: ${sp.targetAngleDeg}°`, 20, 28);
-  }, [activeStone, bladePos, isArrow, isBroadhead, sp.targetAngleDeg]);
+  }, [activeStone, bladePos, customSil, sp.targetAngleDeg]);
 
   const handleMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current) return;

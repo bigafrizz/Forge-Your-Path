@@ -14,6 +14,7 @@ import { useCraft } from '../engine/store';
 import type { StageId } from '../engine/types';
 import { ArmoryModal } from './ArmoryModal';
 import { ProofBench } from './ProofBench';
+import { Stage1Design } from './stages/Stage1Design';
 import { Stage1Metallurgy } from './stages/Stage1Metallurgy';
 import { Stage2SpotWeld } from './stages/Stage2SpotWeld';
 import { Stage3Forge } from './stages/Stage3Forge';
@@ -31,17 +32,18 @@ export const WorkshopShell: React.FC = () => {
 
   const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
 
-  const stages: Array<{ id: StageId; short: string }> = [
-    { id: 1, short: 'Alloys & Layers' },
-    { id: 2, short: 'Spot Weld' },
-    { id: 3, short: 'Forge Heat' },
-    { id: 4, short: 'Anvil / Press' },
-    { id: 5, short: 'Shaping' },
-    { id: 6, short: 'Hardening' },
-    { id: 7, short: 'Sharpening' },
-    { id: 8, short: isArrow ? 'Shaft & Fletching' : 'Handle' },
-    { id: 9, short: 'Polish & Etch' },
-    { id: 10, short: 'Proof Bench' },
+  const stages: Array<{ id: StageId; badge: string; short: string }> = [
+    { id: 0, badge: '1A', short: 'Design' },
+    { id: 1, badge: '1B', short: 'Alloys' },
+    { id: 2, badge: '2', short: 'Spot Weld' },
+    { id: 3, badge: '3', short: 'Forge Heat' },
+    { id: 4, badge: '4', short: 'Anvil / Press' },
+    { id: 5, badge: '5', short: 'Shaping' },
+    { id: 6, badge: '6', short: 'Hardening' },
+    { id: 7, badge: '7', short: 'Sharpening' },
+    { id: 8, badge: '8', short: isArrow ? 'Shaft & Fletching' : 'Handle' },
+    { id: 9, badge: '9', short: 'Polish & Etch' },
+    { id: 10, badge: '★', short: 'Proof Bench' },
   ];
 
   // Global keyboard shortcut 'P' to toggle pause (ignoring text inputs)
@@ -64,6 +66,8 @@ export const WorkshopShell: React.FC = () => {
 
   const renderStage = () => {
     switch (state.stage) {
+      case 0:
+        return <Stage1Design />;
       case 1:
         return <Stage1Metallurgy />;
       case 2:
@@ -166,7 +170,7 @@ export const WorkshopShell: React.FC = () => {
               disabled={!unlocked}
               onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: st.id, saveCheckpoint: false })}
             >
-              <span className="stage-num">{st.id === 10 ? '★' : st.id}</span>
+              <span className="stage-num">{st.badge}</span>
               <span>{st.short}</span>
             </button>
           );

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Hammer, Scale } from 'lucide-react';
 import { ARCHETYPES, GUARD_MATERIALS, HANDLE_MATERIALS } from '../../engine/alloys';
+import { buildSilhouetteSvgPath, designToSilhouette } from '../../engine/design';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 import type { GuardMaterialId, HandleMaterialId, TangType } from '../../engine/types';
@@ -11,6 +12,8 @@ export const Stage8Handle: React.FC = () => {
   const arch = ARCHETYPES[state.metallurgy.archetypeId];
   const guardSpec = GUARD_MATERIALS[h.guardMaterial];
   const handleSpec = HANDLE_MATERIALS[h.handleMaterial];
+  const sil = designToSilhouette(state.design);
+  const bladePath = buildSilhouetteSvgPath(sil.top, sil.bottom, 360, 64, 0.2);
   const [feedback, setFeedback] = useState(
     'Choose tang architecture, guard, and handle scales, apply 2-part epoxy, then tap each brass pin to peen and seat it flush.'
   );
@@ -136,15 +139,26 @@ export const Stage8Handle: React.FC = () => {
                 }}
               />
               {/* Blade */}
-              <div
-                style={{
-                  flex: 1,
-                  height: 36,
-                  background: 'linear-gradient(180deg, #b8c0c9 0%, #7d858f 50%, #525860 100%)',
-                  clipPath: 'polygon(0 0, 88% 4%, 100% 50%, 88% 96%, 0 100%)',
-                  position: 'relative',
-                }}
-              />
+              <svg
+                viewBox="0 0 360 64"
+                preserveAspectRatio="none"
+                style={{ flex: 1, height: 48, overflow: 'visible' }}
+                aria-label="Forged blade silhouette preview"
+              >
+                <defs>
+                  <linearGradient id="stage8-blade-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#b8c0c9" />
+                    <stop offset="50%" stopColor="#7d858f" />
+                    <stop offset="100%" stopColor="#525860" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d={bladePath}
+                  fill="url(#stage8-blade-grad)"
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth="1.2"
+                />
+              </svg>
             </div>
 
             {/* Balance Point Indicator */}

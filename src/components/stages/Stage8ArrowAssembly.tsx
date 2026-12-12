@@ -5,6 +5,7 @@ import {
   FLETCHING_MATERIALS,
   SHAFT_MATERIALS,
 } from '../../engine/alloys';
+import { buildSilhouetteSvgPath, designToSilhouette } from '../../engine/design';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 import type {
@@ -21,6 +22,8 @@ export const Stage8ArrowAssembly: React.FC = () => {
   const shaftSpec = SHAFT_MATERIALS[a.shaftMaterial];
   const fletchSpec = FLETCHING_MATERIALS[a.fletchingMaterial];
   const isBroadhead = state.metallurgy.archetypeId === 'broadhead_arrow';
+  const sil = designToSilhouette(state.design);
+  const headPath = buildSilhouetteSvgPath(sil.top, sil.bottom, 84, 54, 0.24);
 
   const [feedback, setFeedback] = useState(
     'Select shaft timber/carbon, attachment style, and fletching spin to tune Front-of-Center (FOC) balance. Then pitch-mount the arrowhead and whip-bind every fletch.'
@@ -203,29 +206,31 @@ export const Stage8ArrowAssembly: React.FC = () => {
               </div>
 
               {/* Forged Arrowhead */}
-              {isBroadhead ? (
-                <div
-                  style={{
-                    width: 68,
-                    height: 44,
-                    background: 'linear-gradient(180deg, #cfd6de 0%, #838c96 50%, #525861 100%)',
-                    clipPath: 'polygon(0 38%, 22% 0, 100% 50%, 22% 100%, 0 62%)',
-                    opacity: a.headMounted ? 1 : 0.45,
-                    transition: 'opacity 160ms ease',
-                  }}
+              <svg
+                viewBox="0 0 84 54"
+                width={84}
+                height={54}
+                aria-label="Forged arrowhead silhouette preview"
+                style={{
+                  opacity: a.headMounted ? 1 : 0.45,
+                  transition: 'opacity 160ms ease',
+                  overflow: 'visible',
+                }}
+              >
+                <defs>
+                  <linearGradient id="stage8-arrowhead-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#cfd6de" />
+                    <stop offset="52%" stopColor="#838c96" />
+                    <stop offset="100%" stopColor="#525861" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d={headPath}
+                  fill="url(#stage8-arrowhead-grad)"
+                  stroke="rgba(255,255,255,0.32)"
+                  strokeWidth="1.2"
                 />
-              ) : (
-                <div
-                  style={{
-                    width: 72,
-                    height: 22,
-                    background: 'linear-gradient(180deg, #cfd6de 0%, #7d858f 55%, #4a5058 100%)',
-                    clipPath: 'polygon(0 28%, 28% 8%, 100% 50%, 28% 92%, 0 72%)',
-                    opacity: a.headMounted ? 1 : 0.45,
-                    transition: 'opacity 160ms ease',
-                  }}
-                />
-              )}
+              </svg>
             </div>
 
             {/* Live FOC Balance Fulcrum Visualizer */}
