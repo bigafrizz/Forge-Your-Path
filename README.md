@@ -2,6 +2,8 @@
 
 A realistic 2D browser-based blacksmithing and weapon crafting simulation built with React, TypeScript, Vite, HTML5 Canvas, and Vanilla CSS.
 
+**Play Live:** https://bigafrizz.github.io/Forge-Your-Path/
+
 ## Quick Start
 
 ```bash
