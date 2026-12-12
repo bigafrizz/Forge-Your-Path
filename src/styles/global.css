@@ -149,8 +149,9 @@ textarea,
 }
 
 .stage-num {
-  width: 20px;
+  min-width: 22px;
   height: 20px;
+  padding: 0 4px;
   border-radius: 999px;
   display: grid;
   place-items: center;

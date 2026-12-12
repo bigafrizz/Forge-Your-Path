@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Droplets, Play, Scissors, Sparkles } from 'lucide-react';
 import { ARCHETYPES, isArrowArchetype } from '../../engine/alloys';
+import { designToSilhouette, sampleProfile } from '../../engine/design';
 import { smithyAudio } from '../../engine/sound';
 import { useCraft } from '../../engine/store';
 import type { BevelGrind } from '../../engine/types';
@@ -29,6 +30,7 @@ export const Stage5Shaping: React.FC = () => {
   const isArrow = isArrowArchetype(state.metallurgy.archetypeId);
   const itemLabel = isArrow ? 'arrowhead' : 'blade';
   const sh = state.shaping;
+  const customSil = useMemo(() => designToSilhouette(state.design), [state.design]);
 
   // Cool grinding heat slightly over time (paused when simulation paused)
   useEffect(() => {
@@ -66,25 +68,12 @@ export const Stage5Shaping: React.FC = () => {
       const halfH = 88;
       const n = sh.topProfile.length;
 
-      // Helper to sample silhouette Y at normalized u (0..1)
-      const samplePoly = (pts: Array<[number, number]>, u: number) => {
-        for (let i = 0; i < pts.length - 1; i++) {
-          const [x1, y1] = pts[i];
-          const [x2, y2] = pts[i + 1];
-          if (u >= x1 && u <= x2) {
-            const f = (u - x1) / Math.max(0.0001, x2 - x1);
-            return y1 + (y2 - y1) * f;
-          }
-        }
-        return pts[pts.length - 1][1];
-      };
-
-      // Draw current steel bar polygon (interpolated between rectangular raw billet and target silhouette)
+      // Draw current steel bar polygon (interpolated between rectangular raw billet and custom blueprint silhouette)
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
         const u = i / (n - 1);
-        const targetY = samplePoly(arch.silhouetteTop, u) * halfH * 2;
-        const rawY = -halfH * 0.92;
+        const targetY = sampleProfile(customSil.top, u) * halfH * 2;
+        const rawY = -halfH;
         const curY = targetY + (rawY - targetY) * sh.topProfile[i];
         const x = startX + u * bladeW;
         if (i === 0) ctx.moveTo(x, midY + curY);
@@ -92,8 +81,8 @@ export const Stage5Shaping: React.FC = () => {
       }
       for (let i = n - 1; i >= 0; i--) {
         const u = i / (n - 1);
-        const targetY = samplePoly(arch.silhouetteBottom, u) * halfH * 2;
-        const rawY = halfH * 0.92;
+        const targetY = sampleProfile(customSil.bottom, u) * halfH * 2;
+        const rawY = halfH;
         const curY = targetY + (rawY - targetY) * sh.bottomProfile[i];
         const x = startX + u * bladeW;
         ctx.lineTo(x, midY + curY);
@@ -129,20 +118,20 @@ export const Stage5Shaping: React.FC = () => {
         ctx.stroke();
       }
 
-      // Target Archetype Dotted Guide Overlay
+      // Target Blueprint Dotted Guide Overlay
       ctx.save();
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = 'rgba(235, 175, 85, 0.85)';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      arch.silhouetteTop.forEach(([u, v], idx) => {
+      customSil.top.forEach(([u, v], idx) => {
         const x = startX + u * bladeW;
         const y = midY + v * halfH * 2;
         if (idx === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      for (let i = arch.silhouetteBottom.length - 1; i >= 0; i--) {
-        const [u, v] = arch.silhouetteBottom[i];
+      for (let i = customSil.bottom.length - 1; i >= 0; i--) {
+        const [u, v] = customSil.bottom[i];
         ctx.lineTo(startX + u * bladeW, midY + v * halfH * 2);
       }
       ctx.closePath();
@@ -167,7 +156,7 @@ export const Stage5Shaping: React.FC = () => {
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [arch, sh, state.isPaused]);
+  }, [customSil, sh, state.isPaused]);
 
   const applyShapingAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (state.isPaused) {
@@ -265,8 +254,9 @@ export const Stage5Shaping: React.FC = () => {
         <div>
           <h2 className="stage-heading">Stage 5 — Initial Shaping (Bandsaw &amp; Belt/Disk Sander)</h2>
           <p className="stage-desc">
-            Drag along the steel edges to trim excess material to the dotted {arch.name} silhouette with the
-            metal bandsaw, then grind your primary bevels while keeping friction heat cool.
+            Drag along the steel edges to trim excess material to your dotted {arch.name} blueprint
+            silhouette with the metal bandsaw, then grind your primary bevels while keeping friction
+            heat cool.
           </p>
         </div>
         <button

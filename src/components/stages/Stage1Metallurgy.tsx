@@ -1,13 +1,13 @@
 import React from 'react';
-import { ArrowRight, Flame, Layers, ShieldAlert, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flame, Layers, ShieldAlert, Sparkles } from 'lucide-react';
 import {
   ALLOY_LIST,
   ALLOYS,
-  ARCHETYPE_LIST,
   ARCHETYPES,
   computeCompositeAlloy,
   generateMetallurgicalHints,
 } from '../../engine/alloys';
+import { buildSilhouetteSvgPath, designToSilhouette } from '../../engine/design';
 import { useCraft } from '../../engine/store';
 import type { AlloyId, BilletConstruction } from '../../engine/types';
 
@@ -17,6 +17,8 @@ export const Stage1Metallurgy: React.FC = () => {
   const arch = ARCHETYPES[cfg.archetypeId];
   const composite = computeCompositeAlloy(cfg);
   const hints = generateMetallurgicalHints(cfg);
+  const sil = designToSilhouette(state.design);
+  const blueprintPath = buildSilhouetteSvgPath(sil.top, sil.bottom, 220, 48, 0);
 
   const renderLayerStack = () => {
     const coreColor = ALLOYS[cfg.coreAlloy].colorHex;
@@ -52,50 +54,91 @@ export const Stage1Metallurgy: React.FC = () => {
     <div>
       <div className="stage-header-bar">
         <div>
-          <h2 className="stage-heading">Stage 1 — Alloys, Additives &amp; Billet Layering</h2>
+          <h2 className="stage-heading">Stage 1B — Alloys, Additives &amp; Billet Layering</h2>
           <p className="stage-desc">
-            Select your target weapon archetype, steel stock, layering architecture, and forge additives.
-            Metallurgical hints update live to guide hardness, flex, and edge retention trade-offs.
+            Select steel stock, layering architecture, and forge additives matched to your{' '}
+            {arch.name} blueprint. Metallurgical hints update live to guide hardness, flex, and edge
+            retention trade-offs.
           </p>
         </div>
-        <button
-          id="btn-stage1-next"
-          className="btn btn-primary"
-          onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 2 })}
-        >
-          Lock Billet &amp; Weld Handle <ArrowRight size={16} />
-        </button>
+        <div className="stack-row">
+          <button
+            id="btn-stage1b-back"
+            className="btn"
+            onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 0 })}
+          >
+            <ArrowLeft size={16} /> Edit Blueprint
+          </button>
+          <button
+            id="btn-stage1-next"
+            className="btn btn-primary"
+            onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 2 })}
+          >
+            Lock Billet &amp; Weld Handle <ArrowRight size={16} />
+          </button>
+        </div>
       </div>
 
       <div className="workbench-grid">
         {/* Left: Primary Configurator */}
         <div className="surface-panel">
           <div className="panel-section-title">
-            <span>1. Target Weapon Archetype</span>
+            <span>Locked Blueprint Summary</span>
             <span className="metric-mono">
-              Target: {arch.targetLengthMm.ideal}mm × {arch.targetWidthMm.ideal}mm
+              {state.design.isCustomized ? 'Custom Sketch' : 'Classic Template'}
             </span>
           </div>
-          <div className="option-grid" style={{ marginBottom: '1.1rem' }}>
-            {ARCHETYPE_LIST.map((a) => (
-              <button
-                key={a.id}
-                id={`arch-${a.id}`}
-                className={`option-tile ${cfg.archetypeId === a.id ? 'selected' : ''}`}
-                onClick={() => dispatch({ type: 'UPDATE_METALLURGY', patch: { archetypeId: a.id } })}
-              >
-                <div className="option-tile-title">{a.name}</div>
-                <div className="option-tile-meta">
-                  {a.idealHrc.min}–{a.idealHrc.max} HRC · {a.targetLengthMm.ideal}mm
-                </div>
-              </button>
-            ))}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.9rem',
+              flexWrap: 'wrap',
+              padding: '0.75rem 0.9rem',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-iron-strong)',
+              background: 'var(--bg-inset)',
+              marginBottom: '1.1rem',
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>{arch.name}</div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                {arch.targetLengthMm.ideal}mm × {arch.targetWidthMm.ideal}mm · {arch.idealHrc.min}–{arch.idealHrc.max} HRC
+              </div>
+            </div>
+            <svg
+              viewBox="0 0 220 48"
+              width={220}
+              height={48}
+              aria-label="Locked blueprint silhouette preview"
+              style={{
+                background: 'rgba(18, 36, 62, 0.45)',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid rgba(214, 174, 96, 0.25)',
+                padding: '2px',
+              }}
+            >
+              <path
+                d={blueprintPath}
+                fill="rgba(188, 198, 210, 0.36)"
+                stroke="#ede6d6"
+                strokeWidth="1.5"
+              />
+            </svg>
+            <button
+              className="btn btn-sm"
+              onClick={() => dispatch({ type: 'GO_TO_STAGE', stage: 0 })}
+            >
+              Change Archetype / Sketch
+            </button>
           </div>
 
           <div className="divider" />
 
           <div className="panel-section-title">
-            <span>2. Billet Construction</span>
+            <span>1. Billet Construction</span>
             <Layers size={15} />
           </div>
           <div className="option-grid" style={{ marginBottom: '1.1rem' }}>
@@ -147,7 +190,7 @@ export const Stage1Metallurgy: React.FC = () => {
 
           <div className="panel-section-title">
             <span>
-              3. {cfg.construction === 'mono' ? 'Primary Blade Steel' : 'Core / Primary Steel'}
+              2. {cfg.construction === 'mono' ? 'Primary Blade Steel' : 'Core / Primary Steel'}
             </span>
           </div>
           <div className="option-grid" style={{ marginBottom: '1rem' }}>
@@ -186,7 +229,7 @@ export const Stage1Metallurgy: React.FC = () => {
             <>
               <div className="panel-section-title">
                 <span>
-                  4. {cfg.construction === 'san_mai' ? 'Outer Cladding Steel' : 'Alternating Partner Steel'}
+                  3. {cfg.construction === 'san_mai' ? 'Outer Cladding Steel' : 'Alternating Partner Steel'}
                 </span>
               </div>
               <div className="option-grid" style={{ marginBottom: '1rem' }}>
